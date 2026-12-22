@@ -27,8 +27,12 @@ export interface PlanStore {
     save(id: string, content: PlanContent): Promise<void>
     /** Deletes the plan and its share. */
     remove(plan: Plan): Promise<void>
-    /** Puts `plan` as it is now behind its link, creating the link if there is none. Returns the share ID. */
-    share(plan: Plan): Promise<string>
+    /**
+     * Puts `plan` as it is now behind its link. Returns the share ID.
+     * Without a `plan.shareId` it creates the link if there is none. With one it never does:
+     * if sharing was stopped elsewhere, nothing changes and it returns null.
+     */
+    share(plan: Plan): Promise<string | null>
     /** Turns the link off, also one that a share which timed out may still be making. */
     unshare(plan: Plan): Promise<void>
     /** Works signed out. */
@@ -139,6 +143,7 @@ export function createPlanStore(db: Firestore, uid: string | null): PlanStore {
         async share(plan) {
             requireUser()
             return change(plan.id, (transaction, stored, ref) => {
+                if (plan.shareId && stored.exists() && !stored.get('shareId')) return null
                 const shareId: string = stored.get('shareId') ?? newId()
                 // fails if the plan has been deleted, and then the share is not written either
                 transaction.update(ref, {shareId, updatedAt: serverTimestamp()})

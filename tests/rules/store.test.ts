@@ -50,7 +50,19 @@ async function saved(id: string, name = id): Promise<Plan> {
     return (await alice.get(id))!
 }
 
+/** shares a plan that nobody stops sharing meanwhile */
+const link = async (plan: Plan) => (await alice.share(plan))!
+
 const stored = async (path: string) => (await getDoc(doc(db, path))).data()
+
+/** how many links there are, which the rules let nobody ask */
+async function shareCount(): Promise<number> {
+    let count = NaN
+    await env.withSecurityRulesDisabled(async (context) => {
+        count = (await context.firestore().collection('shares').get()).size
+    })
+    return count
+}
 
 /** passes the rules, but its only day is not a day */
 const broken = {name: 'Broken', description: '', days: [{id: 5}]}
@@ -95,7 +107,7 @@ describe('save', () => {
     })
 
     it('after sharing keeps the share ID', async () => {
-        const shareId = await alice.share(await saved('a'))
+        const shareId = await link(await saved('a'))
         await alice.save('a', content('Edited'))
         expect(await alice.get('a')).toMatchObject({name: 'Edited', shareId})
     })
@@ -227,7 +239,7 @@ it('get returns null for a plan that does not exist', async () => {
 describe('share', () => {
     it('shows the plan as it was when last shared, under one link', async () => {
         const plan = await saved('a', 'Before')
-        const shareId = await alice.share(plan)
+        const shareId = await link(plan)
         expect(await visitor.getShare(shareId)).toEqual(content('Before'))
 
         await alice.save('a', content('After'))
@@ -239,7 +251,7 @@ describe('share', () => {
 
     it('reuses the link when the caller’s plan is out of date', async () => {
         const before = await saved('a')
-        const shareId = await alice.share(before)
+        const shareId = await link(before)
         expect(before.shareId).toBeNull()
         expect(await alice.share(before)).toBe(shareId)
     })
@@ -248,6 +260,37 @@ describe('share', () => {
         const plan = await saved('a')
         const [one, two] = await Promise.all([alice.share(plan), alice.share(plan)])
         expect(one).toBe(two)
+    })
+
+    it('does not turn a link on again that was turned off elsewhere', async () => {
+        const plan = await saved('a')
+        const shareId = await link(plan)
+        await alice.unshare(plan)
+        expect(await alice.share({...plan, shareId})).toBeNull()
+        expect(await alice.get('a')).toEqual(plan) // it has no share ID
+        expect(await shareCount()).toBe(0)
+    })
+
+    it('does not turn it on either when that happens during the update', async () => {
+        const plan = await saved('a')
+        const shareId = await link(plan)
+        const request = hold('commit')
+        const update = alice.share({...plan, shareId})
+        await vi.waitFor(() => expect(request.isHeld()).toBe(true))
+        await alice.unshare(plan)
+        await request.arrive()
+        expect(await update).toBeNull()
+        expect(await shareCount()).toBe(0)
+    })
+
+    it('updates the new link if the old one was replaced elsewhere', async () => {
+        const plan = await saved('a')
+        const old = await link(plan)
+        await alice.unshare(plan)
+        const fresh = await link(plan)
+        expect(await alice.share({...plan, ...content('After'), shareId: old})).toBe(fresh)
+        expect(await visitor.getShare(fresh)).toEqual(content('After'))
+        expect(await shareCount()).toBe(1)
     })
 
     it('counts as a change to the plan', async () => {
@@ -259,7 +302,7 @@ describe('share', () => {
 
     it('fails for a plan that was deleted, without leaving a share', async () => {
         const plan = await saved('a')
-        const shareId = await alice.share(plan)
+        const shareId = await link(plan)
         await alice.remove(plan)
         await expect(alice.share({...plan, shareId})).rejects.toMatchObject({kind: 'unknown'})
         expect(await visitor.getShare(shareId)).toBeNull()
@@ -271,7 +314,7 @@ describe.each(['unshare', 'remove'] as const)('%s', (action) => {
     let shareId: string
     beforeEach(async () => {
         plan = await saved('a')
-        shareId = await alice.share(plan)
+        shareId = await link(plan)
     })
     const gone = async () => {
         expect(await visitor.getShare(shareId)).toBeNull()
@@ -299,9 +342,9 @@ describe.each(['unshare', 'remove'] as const)('%s', (action) => {
 
 it('sharing after unsharing makes a new link', async () => {
     const plan = await saved('a')
-    const old = await alice.share(plan)
+    const old = await link(plan)
     await alice.unshare(plan)
-    const fresh = await alice.share(plan)
+    const fresh = await link(plan)
     expect(fresh).not.toBe(old)
     expect(await visitor.getShare(old)).toBeNull()
 })
@@ -316,9 +359,7 @@ it.each(['batchGet', 'commit'])('unsharing defeats a first share that is stuck a
     await request.arrive()
 
     expect(await alice.get('a')).toEqual(plan) // it has no share ID
-    await env.withSecurityRulesDisabled(async (context) => {
-        expect((await context.firestore().collection('shares').get()).size).toBe(0)
-    })
+    expect(await shareCount()).toBe(0)
 })
 
 it('unsharing a plan that was deleted does nothing', async () => {

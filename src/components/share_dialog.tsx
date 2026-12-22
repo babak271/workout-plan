@@ -14,11 +14,13 @@ import {ErrorText, ErrorWithRetry, PlanNotFound, Waiting} from './notices.tsx'
 export default function ShareDialog({planId, onClose}: { planId: string, onClose: () => void }) {
     const {store} = useSession()
     const load = useLoad(useMemo(() => store && (() => store.get(planId)), [store, planId]))
+    // until it is known whether the link is off, the dialog stays, or a failure would go unseen
+    const [stopping, setStopping] = useState(false)
     return (
-        <Dialog title="Share this plan" onClose={onClose}>
+        <Dialog title="Share this plan" onClose={() => { if (!stopping) onClose() }}>
             {load.state === 'loading' ? <Waiting>Loading…</Waiting>
                 : load.state === 'failed' ? <ErrorWithRetry message={errorMessage(load.error)} onRetry={load.retry}/>
-                : load.value && store ? <Sharing plan={load.value} store={store}/>
+                : load.value && store ? <Sharing plan={load.value} store={store} stopping={stopping} setStopping={setStopping}/>
                 : <PlanNotFound/>}
         </Dialog>
     )
@@ -27,13 +29,22 @@ export default function ShareDialog({planId, onClose}: { planId: string, onClose
 const shareLink = (shareId: string) =>
     location.origin + import.meta.env.BASE_URL + toHash({page: 'share', shareId})
 
+const timedOut = (error: unknown) => error instanceof ServiceError && error.kind === 'unreachable'
+
 /** The sheet was closed, or is already open. */
 const NOT_ERRORS = ['AbortError', 'InvalidStateError']
 
-function Sharing({plan, store}: { plan: Plan, store: PlanStore }) {
+interface SharingProps {
+    plan: Plan
+    store: PlanStore
+    stopping: boolean
+    setStopping: (stopping: boolean) => void
+}
+
+function Sharing({plan, store, stopping, setStopping}: SharingProps) {
     const {busy, message, run} = useAttempt()
     const [shareId, setShareId] = useState(plan.shareId)
-    // creating the link timed out, but it may exist all the same
+    // a request timed out, and may have gone through all the same
     const [uncertain, setUncertain] = useState(false)
     const [notice, setNotice] = useState('')
     const content = useRef<HTMLDivElement>(null)
@@ -50,23 +61,39 @@ function Sharing({plan, store}: { plan: Plan, store: PlanStore }) {
         setNotice('')
         void run(async () => {
             try {
-                setShareId(await store.share(plan))
+                const newShareId = await store.share({...plan, shareId})
+                setShareId(newShareId)
                 setUncertain(false)
-                if (shareId) setNotice('The shared version is up to date.')
+                if (!shareId) return
+                // or by an attempt to stop here that timed out
+                const stoppedBy = uncertain ? 'The link no longer works.' : 'Sharing was stopped on another device.'
+                setNotice(newShareId === null ? stoppedBy
+                    : newShareId === shareId ? 'The shared version is up to date.'
+                    : 'The link was replaced on another device. This is the new one, and it is up to date.')
             } catch (error) {
-                if (error instanceof ServiceError && error.kind === 'unreachable') setUncertain(true)
+                if (timedOut(error)) setUncertain(true)
                 throw error
             }
         })
     }
 
     const stop = () => {
-        setNotice('')
+        setNotice('Stopping…')
+        setStopping(true)
         void run(async () => {
-            await store.unshare(plan)
-            setShareId(null)
-            setUncertain(false)
-            setNotice('The link no longer works.')
+            try {
+                await store.unshare(plan)
+                setShareId(null)
+                setUncertain(false)
+                setNotice('The link no longer works.')
+            } catch (error) {
+                const unsure = uncertain || timedOut(error)
+                setUncertain(unsure)
+                setNotice(unsure ? 'The link may still work.' : 'The link still works.')
+                throw error
+            } finally {
+                setStopping(false)
+            }
         })
     }
 
@@ -116,8 +143,8 @@ function Sharing({plan, store}: { plan: Plan, store: PlanStore }) {
                         />
                     </div>
                     <div className="flex gap-2">
-                        {canSend && <Button primary className="grow" onClick={() => send(link)}>Send</Button>}
-                        <Button primary={!canSend} className="grow" onClick={() => copy(link)}>Copy</Button>
+                        {canSend && <Button primary disabled={stopping} className="grow" onClick={() => send(link)}>Send</Button>}
+                        <Button primary={!canSend} disabled={stopping} className="grow" onClick={() => copy(link)}>Copy</Button>
                     </div>
                 </>
             )}

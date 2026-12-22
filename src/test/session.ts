@@ -45,6 +45,7 @@ export function memoryStore(plans: Plan[] = [], othersIds: string[] = []) {
         }),
         remove: vi.fn(async (plan: Plan) => { saved.delete(plan.id) }),
         share: vi.fn(async (plan: Plan) => {
+            if (plan.shareId && !saved.get(plan.id)?.shareId) return null // stopped elsewhere
             const shareId = saved.get(plan.id)?.shareId ?? `link-${++links}`
             saved.set(plan.id, {...saved.get(plan.id)!, shareId})
             shares.set(shareId, plan)

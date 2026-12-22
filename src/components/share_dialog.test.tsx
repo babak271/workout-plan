@@ -164,16 +164,98 @@ describe('a plan that is already shared', () => {
         expect(status()).toBe('')
     })
 
-    test('keeps its link when stopping fails', async () => {
-        const store = memoryStore([plan('old')])
-        store.unshare.mockRejectedValueOnce(unreachable())
+    test('is not shared again by an update after it was stopped on another device', async () => {
+        const store = await openDialog(memoryStore([plan('old')]))
+        store.saved.set('a', plan())
+        await click('Update shared version')
+        expect(status()).toBe('Sharing was stopped on another device.')
+        expect(link()).toBeNull()
+        expect(dialog().getByText(BEFORE)).toBeTruthy()
+        expect(buttons()).toEqual(['Close', 'Create link'])
+        expect(store.shares.size).toBe(0)
+
+        await click('Create link')
+        expect(link()?.value).toBe(`${LINK}link-1`)
+    })
+
+    test('says so if an update finds another link', async () => {
+        const store = await openDialog(memoryStore([plan('old')]))
+        store.saved.set('a', plan('new'))
+        await click('Update shared version')
+        expect(link()?.value).toBe(`${LINK}new`)
+        expect(status()).toBe('The link was replaced on another device. This is the new one, and it is up to date.')
+    })
+})
+
+describe('Stop sharing', () => {
+    /** Taps it, and returns what makes the request fail. */
+    async function stopPending(store = memoryStore([plan('old')])) {
+        let fail: (error: Error) => void = () => {}
+        store.unshare.mockImplementationOnce(() => new Promise((_, reject) => { fail = reject }))
         await openDialog(store)
         await click('Stop sharing')
+        return (error: Error) => act(async () => fail(error))
+    }
+
+    test.each([
+        ['the close button', () => click('Close')],
+        ['Escape', () => user.keyboard('{Escape}')],
+        ['a tap outside', () => user.click(screen.getByRole('dialog').parentElement!)],
+    ])('cannot be left with %s before it is known whether it worked', async (_, close) => {
+        const fail = await stopPending()
+        expect(status()).toBe('Stopping…')
+        expect(button('Copy').disabled).toBe(true) // the link may be about to go
+        await close()
+        expect(status()).toBe('Stopping…')
+
+        await fail(unreachable())
         expect(dialog().getByRole('alert').textContent).toMatch(UNREACHABLE)
-        expect(status()).toBe('')
+        expect(status()).toBe('The link may still work.')
         expect(link()?.value).toBe(`${LINK}old`)
         expect(button('Stop sharing').disabled).toBe(false)
+
+        await close()
+        expect(screen.queryByRole('dialog')).toBeNull()
     })
+
+    test('says that the link still works when it was refused', async () => {
+        const fail = await stopPending()
+        await fail(new ServiceError('quota'))
+        expect(dialog().getByRole('alert').textContent).toMatch(/free limit/)
+        expect(status()).toBe('The link still works.')
+        expect(button('Stop sharing').disabled).toBe(false)
+    })
+
+    test('does not claim that after an earlier attempt that timed out, which may have worked', async () => {
+        const store = memoryStore([plan('old')])
+        const fail = await stopPending(store)
+        await fail(unreachable())
+        store.unshare.mockRejectedValueOnce(new ServiceError('quota'))
+        await click('Stop sharing')
+        expect(status()).toBe('The link may still work.')
+    })
+
+    test('an attempt that timed out but worked is not blamed on another device', async () => {
+        const store = memoryStore([plan('old')])
+        const fail = await stopPending(store)
+        store.saved.set('a', plan())
+        await fail(unreachable())
+        await click('Update shared version')
+        expect(status()).toBe('The link no longer works.')
+        expect(buttons()).toEqual(['Close', 'Create link'])
+    })
+})
+
+test.each([
+    ['creating', null, 'Create link'],
+    ['updating', 'old', 'Update shared version'],
+])('the dialog can be closed while %s', async (_, shareId, name) => {
+    const store = memoryStore([plan(shareId)])
+    store.share.mockReturnValueOnce(new Promise(() => {}))
+    await openDialog(store)
+    await click(name)
+    await click('Close')
+    expect(screen.queryByRole('dialog')).toBeNull()
 })
 
 describe('when creating the link fails', () => {
