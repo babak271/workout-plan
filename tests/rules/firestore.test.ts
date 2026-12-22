@@ -21,6 +21,7 @@ import {
     Timestamp,
     updateDoc,
     where,
+    writeBatch,
 } from 'firebase/firestore'
 import {LIMITS} from '../../src/lib/plan'
 
@@ -255,6 +256,36 @@ describe('a share', () => {
         await assertSucceeds(setDoc(doc(alice, 'shares/new'), newShare()))
         await assertFails(setDoc(doc(alice, 'shares/other'), {...newShare(), sharedAt: EARLIER}))
         await assertFails(updateDoc(doc(alice, 'shares/link'), {name: 'Arms'}))
+    })
+})
+
+// so that removing something twice, or from a second device, does not fail
+describe.each(['plans', 'shares'])('deleting from %s an ID that does not exist', (kind) => {
+    it('is allowed for a signed-in user', async () => {
+        await assertSucceeds(deleteDoc(doc(alice, kind, 'gone')))
+    })
+
+    it('is refused for a visitor', async () => {
+        await assertFails(deleteDoc(doc(visitor, kind, 'gone')))
+    })
+})
+
+describe('removing a plan together with its share', () => {
+    const remove = (planId: string, shareId: string) => {
+        const batch = writeBatch(alice)
+        batch.delete(doc(alice, 'plans', planId))
+        batch.delete(doc(alice, 'shares', shareId))
+        return batch.commit()
+    }
+
+    it('works when the share is already gone', async () => {
+        await assertSucceeds(remove('mine', 'gone'))
+        expect((await getDoc(doc(alice, 'plans/mine'))).exists()).toBe(false)
+    })
+
+    it('works a second time', async () => {
+        await assertSucceeds(remove('mine', 'link'))
+        await assertSucceeds(remove('mine', 'link'))
     })
 })
 

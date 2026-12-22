@@ -19,6 +19,12 @@ service cloud.firestore {
       return signedIn() && request.resource.data.ownerUid == request.auth.uid;
     }
 
+    // Deleting what is not there succeeds, so that removing twice, or from a second device,
+    // does not fail the whole batch.
+    function mayDelete() {
+      return signedIn() && (resource == null || resource.data.ownerUid == request.auth.uid);
+    }
+
     function hasExactly(fields) {
       return request.resource.data.keys().hasAll(fields)
         && request.resource.data.keys().hasOnly(fields);
@@ -50,7 +56,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == request.time;
       allow update: if ownsStored() && ownsWritten() && validPlan()
         && request.resource.data.createdAt == resource.data.createdAt;
-      allow delete: if ownsStored();
+      allow delete: if mayDelete();
     }
 
     match /shares/{shareId} {
@@ -67,7 +73,7 @@ service cloud.firestore {
       allow create: if ownsWritten() && validShare();
       // writing to an existing ID is an update, so nobody can overwrite another person's share
       allow update: if ownsStored() && ownsWritten() && validShare();
-      allow delete: if ownsStored();
+      allow delete: if mayDelete();
     }
   }
 }
