@@ -1,0 +1,73 @@
+rules_version = '2';
+
+// The only access control the app has: there is no server, and anyone can call Firestore directly.
+// The documents are described in docs/superpowers/specs/2026-12-22-personal-plans-design.md.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    // the document already stored belongs to the person asking
+    function ownsStored() {
+      return signedIn() && resource.data.ownerUid == request.auth.uid;
+    }
+
+    // the document being written names the person writing it as its owner
+    function ownsWritten() {
+      return signedIn() && request.resource.data.ownerUid == request.auth.uid;
+    }
+
+    function hasExactly(fields) {
+      return request.resource.data.keys().hasAll(fields)
+        && request.resource.data.keys().hasOnly(fields);
+    }
+
+    // The limits are LIMITS in src/lib/plan.ts. Rules cannot check inside every day,
+    // so the app also runs parseContent on everything it reads.
+    function validContent() {
+      let data = request.resource.data;
+      return data.name is string && data.name.size() <= 100
+        && data.description is string && data.description.size() <= 500
+        && data.days is list && data.days.size() <= 14;
+    }
+
+    match /plans/{planId} {
+      function validPlan() {
+        let data = request.resource.data;
+        return hasExactly(['ownerUid', 'name', 'description', 'days', 'shareId', 'createdAt', 'updatedAt'])
+          && validContent()
+          && (data.shareId == null || data.shareId is string)
+          && data.updatedAt == request.time;
+      }
+
+      // asking for a plan that does not exist (deleted, or not saved yet) gives an empty answer
+      allow get: if signedIn() && (resource == null || ownsStored());
+      // a query must ask for the person's own plans only
+      allow list: if ownsStored();
+      allow create: if ownsWritten() && validPlan()
+        && request.resource.data.createdAt == request.time;
+      allow update: if ownsStored() && ownsWritten() && validPlan()
+        && request.resource.data.createdAt == resource.data.createdAt;
+      allow delete: if ownsStored();
+    }
+
+    match /shares/{shareId} {
+      function validShare() {
+        let data = request.resource.data;
+        return hasExactly(['ownerUid', 'planId', 'name', 'description', 'days', 'sharedAt'])
+          && validContent()
+          && data.planId is string
+          && data.sharedAt == request.time;
+      }
+
+      // Whoever has the link may read it. There is no `list`, so links cannot be discovered.
+      allow get: if true;
+      allow create: if ownsWritten() && validShare();
+      // writing to an existing ID is an update, so nobody can overwrite another person's share
+      allow update: if ownsStored() && ownsWritten() && validShare();
+      allow delete: if ownsStored();
+    }
+  }
+}
