@@ -12,7 +12,8 @@ It is a static React site on GitHub Pages, at
 
 ## Run it locally
 
-You need Node 24 (25 also works) and, for signing in and the rules tests, Docker.
+You need Node 24 (25 also works) and, for the emulators and the rules tests,
+Docker.
 
 ```sh
 npm ci
@@ -21,10 +22,15 @@ npm run dev
 
 Open <http://localhost:5173/workout-plan/>.
 
+Once `src/firebase/config.ts` holds the real config (see
+[Set up Firebase](#set-up-firebase)), plain `npm run dev` uses the **real
+project**: what you save, delete or share there is real. To experiment safely,
+use the emulators, as below.
+
 ## Try signing in, with the emulators
 
 The Firebase emulators stand in for the real project, so no Firebase account is
-needed. They run in a Docker container, so Java and the Firebase tools are never
+needed. With `VITE_USE_EMULATORS=1` the app never uses the real config. They run in a Docker container, so Java and the Firebase tools are never
 installed on your computer.
 
 ```sh
@@ -64,9 +70,12 @@ the site.
 npm run emulators:clean
 ```
 
-This removes the container and every image built for it, and leaves everything
-else in Docker alone. Docker's build cache stays, because it is shared with your
-other projects. `docker builder prune` clears it, for all of them.
+This removes the `workout-plan-emulators` container, and the images that have
+that name or label. It leaves everything else in Docker alone.
+
+Docker may also keep build cache from building the image. `clean` does not touch
+it, because other projects may use that cache. To clear it, see
+[Docker's documentation](https://docs.docker.com/reference/cli/docker/builder/prune/).
 
 ## Update the exercise library
 
@@ -74,12 +83,21 @@ The drawings in `public/library` come from
 [Everkinetic](https://github.com/everkinetic/data), at one fixed commit. To move
 to another:
 
-1. In `scripts/import-everkinetic.mjs`, change `COMMIT`, and
-   `EXPECTED_EXERCISES` and `EXPECTED_DRAWINGS` if the numbers changed (the
-   script stops and tells you the new ones).
-2. Run `node scripts/import-everkinetic.mjs`.
-3. Change the commit in `public/library/LICENSE.md`.
-4. Run `npm test`.
+1. In `scripts/import-everkinetic.mjs`, change `COMMIT`.
+2. Run `node scripts/import-everkinetic.mjs`. If the number of exercises or
+   drawings changed, it stops and tells you the new numbers: put them in
+   `EXPECTED_EXERCISES` and `EXPECTED_DRAWINGS` and run it again.
+3. Put the same two numbers in the test "every drawing named in the index is on
+   disk", at the end of `src/lib/library.test.ts`.
+4. Change the commit in `public/library/LICENSE.md`. It appears twice, in the
+   text and in the link.
+5. Run `npm test`. Other tests in `src/lib/library.test.ts` expect certain
+   exercises to keep their numbers, such as `0122` for Barbell Squat. If a new
+   muscle name has no label, add one to `MUSCLE_LABELS` in `src/lib/library.ts`.
+6. Plans refer to drawings by exercise number, in `src/starter.json` and in
+   people's saved plans. Check that the numbers still mean the same exercises;
+   the tests do not compare them with the new library. If a starter drawing has
+   to change, change `src/starter.json` and the list in `src/starter.test.ts`.
 
 The licence (CC BY-SA 4.0) requires the credit on the About page. If you ever
 change a drawing, the credit must say so.
