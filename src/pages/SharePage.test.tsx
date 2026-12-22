@@ -44,9 +44,10 @@ describe('a shared plan', () => {
         setSession('signedOut')
         open()
         expect(await day()).toBeTruthy()
-        const [first] = screen.getAllByRole('heading')
-        expect(first.textContent).toBe('Summer plan')
-        expect(first.getAttribute('dir')).toBe('auto')
+        const title = screen.getByRole('heading', {level: 1}) // the only one
+        expect(title.textContent).toBe('Summer plan')
+        expect(title.getAttribute('dir')).toBe('auto')
+        expect(screen.getByRole('heading', {name: 'Legs', level: 2})).toBeTruthy()
         expect(screen.getByTitle('Squat video').getAttribute('src')).toBe(video)
         expect(saveButton().disabled).toBe(false)
         expect(button('Edit').disabled).toBe(true)

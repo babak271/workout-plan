@@ -3,13 +3,15 @@ import BarIcon from '../assets/bar.svg?react'
 
 interface TitleProps {
     name: string
+    /** the heading level of the name */
+    Heading?: 'h1' | 'h2'
     info: string
     dayCount: number
     /** something to do with the plan, beside the day count */
     action?: ReactNode
 }
 
-export default function Title({name, info, dayCount, action}: TitleProps) {
+export default function Title({name, Heading = 'h1', info, dayCount, action}: TitleProps) {
     return (
         <div className="flex flex-col justify-between py-4 px-2 break-words">
             <div className="grid grid-cols-[1fr_auto_1fr] items-center">
@@ -19,7 +21,7 @@ export default function Title({name, info, dayCount, action}: TitleProps) {
                 </div>
                 <div className="flex justify-end empty:hidden">{action}</div>
             </div>
-            <h1 dir="auto" className="text-2xl font-medium text-center text-gray-900">{name}</h1>
+            <Heading dir="auto" className="text-2xl font-medium text-center text-gray-900">{name}</Heading>
             <p dir="auto" className="text-sm text-center text-gray-600">{info}</p>
         </div>
     )

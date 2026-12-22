@@ -64,8 +64,16 @@ function SavedPlan({plan}: { plan: Plan }) {
     )
 }
 
-/** A plan to follow, one day at a time. `action` is a button for the whole plan. */
-export function PlanView({content, action}: { content: PlanContent, action?: ReactNode }) {
+interface PlanViewProps {
+    content: PlanContent
+    /** a button for the whole plan */
+    action?: ReactNode
+    /** 'h2' on a page that has a main heading of its own */
+    dayHeading?: 'h1' | 'h2'
+}
+
+/** A plan to follow, one day at a time */
+export function PlanView({content, action, dayHeading}: PlanViewProps) {
     const [dayId, setDayId] = useState<string>()
     // the first day, also when the chosen one is gone
     const day = content.days.find((d) => d.id === dayId) ?? content.days[0]
@@ -74,7 +82,7 @@ export function PlanView({content, action}: { content: PlanContent, action?: Rea
         <div className="bg-slate-50">
             {day ? (
                 <>
-                    <Title name={day.name} info={day.info} dayCount={content.days.length} action={action}/>
+                    <Title name={day.name} Heading={dayHeading} info={day.info} dayCount={content.days.length} action={action}/>
                     <DayButtons days={content.days} currentDayId={day.id} onSelect={setDayId}/>
                     <ListItems movements={day.movements}/>
                 </>

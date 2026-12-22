@@ -13,7 +13,8 @@ const plan = (shareId: string | null = null): Plan => ({
     days: [{id: 'd1', name: 'Legs', info: '', movements: []}],
 })
 const LINK = `${location.origin}/workout-plan/#/s/`
-const EXPLANATION = 'People with the link see the plan as it is now. Later edits aren\'t shared until you update it.'
+const BEFORE = 'People with the link will see the plan as it is now. Later edits aren\'t shared until you update the link.'
+const AFTER = 'People with the link see the plan as it was when you last shared it. To share later edits, tap Update shared version.'
 const UNREACHABLE = /^Can't reach the service/
 const unreachable = () => new ServiceError('unreachable')
 
@@ -78,12 +79,14 @@ test('creates the link only when asked, and then shows it', async () => {
     const store = await openDialog()
     expect(store.share).not.toHaveBeenCalled()
     expect(link()).toBeNull()
-    expect(dialog().getByText(EXPLANATION)).toBeTruthy()
+    expect(dialog().getByText(BEFORE)).toBeTruthy()
     expect(buttons()).toEqual(['Close', 'Create link'])
 
     await click('Create link')
     expect(link()?.value).toBe(`${LINK}link-1`)
     expect(link()?.readOnly).toBe(true)
+    expect(dialog().getByText(AFTER)).toBeTruthy()
+    expect(dialog().queryByText(BEFORE)).toBeNull()
     expect(document.activeElement).toBe(link())
     expect(buttons()).toEqual(['Close', 'Copy', 'Update shared version', 'Stop sharing'])
 })
@@ -136,12 +139,12 @@ describe('a plan that is already shared', () => {
     test('shows its link and can be updated', async () => {
         const store = await openDialog(memoryStore([plan('old')]))
         expect(link()?.value).toBe(`${LINK}old`)
-        expect(dialog().getByText(EXPLANATION)).toBeTruthy()
+        expect(dialog().getByText(AFTER)).toBeTruthy()
         expect(store.share).not.toHaveBeenCalled()
 
         await click('Update shared version')
         expect(store.share).toHaveBeenCalledTimes(1)
-        expect(status()).toBe('Shared version updated')
+        expect(status()).toBe('The shared version is up to date.')
         expect(link()?.value).toBe(`${LINK}old`)
     })
 
@@ -151,6 +154,9 @@ describe('a plan that is already shared', () => {
         expect(store.unshare).toHaveBeenCalledTimes(1)
         expect(status()).toBe('The link no longer works.')
         expect(link()).toBeNull()
+        expect(dialog().getByText(BEFORE)).toBeTruthy()
+        expect(dialog().queryByText(AFTER)).toBeNull()
+        expect(buttons()).toEqual(['Close', 'Create link'])
         expect(document.activeElement).toBe(button('Create link'))
 
         await click('Create link')

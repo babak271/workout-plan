@@ -52,7 +52,7 @@ function Sharing({plan, store}: { plan: Plan, store: PlanStore }) {
             try {
                 setShareId(await store.share(plan))
                 setUncertain(false)
-                if (shareId) setNotice('Shared version updated')
+                if (shareId) setNotice('The shared version is up to date.')
             } catch (error) {
                 if (error instanceof ServiceError && error.kind === 'unreachable') setUncertain(true)
                 throw error
@@ -96,7 +96,9 @@ function Sharing({plan, store}: { plan: Plan, store: PlanStore }) {
     return (
         <div ref={content} className="flex flex-col gap-3">
             <p className="text-sm text-gray-800">
-                People with the link see the plan as it is now. Later edits aren't shared until you update it.
+                {link
+                    ? 'People with the link see the plan as it was when you last shared it. To share later edits, tap Update shared version.'
+                    : 'People with the link will see the plan as it is now. Later edits aren\'t shared until you update the link.'}
             </p>
             {link && (
                 <>
