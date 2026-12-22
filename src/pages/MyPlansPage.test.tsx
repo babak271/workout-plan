@@ -1,0 +1,220 @@
+import {act, render, screen, waitFor, within} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import {beforeEach, describe, expect, test, vi} from 'vitest'
+import App from '../App'
+import {ServiceError} from '../firebase/errors'
+import {starter} from '../starter'
+import {memoryStore, resetSession, retry, setSession, signIn, signInGives} from '../test/session'
+import type {Plan} from '../types/plan'
+
+vi.mock('../firebase/session', () => import('../test/session'))
+
+const plan = (id: string, name: string): Plan => ({
+    id, name, description: '', shareId: null,
+    days: [{id: `${id}-1`, name: `${name} day`, info: '', movements: []}],
+})
+
+const open = (hash: string) => {
+    history.replaceState(null, '', hash)
+    render(<App/>)
+}
+const heading = () => screen.getByRole('heading', {level: 1}).textContent
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', {name})
+const starterDay = starter.days[0].name
+const unreachable = () => new ServiceError('unreachable')
+const UNREACHABLE = /^Can't reach the service/
+
+beforeEach(() => {
+    resetSession()
+    localStorage.clear()
+})
+
+describe('home', () => {
+    test('signed out, shows the starter and leads to My plans after signing in', async () => {
+        localStorage.setItem('lastPlanId', 'a')
+        setSession('signedOut')
+        open('#/')
+        expect(heading()).toBe(starterDay)
+
+        signInGives(memoryStore())
+        await userEvent.click(button('Sign in to make your own'))
+        expect(await screen.findByRole('heading', {name: 'My plans'})).toBeTruthy()
+    })
+
+    test('cancelling sign-in stays there without an error', async () => {
+        setSession('signedOut')
+        open('#/')
+        await userEvent.click(button('Sign in to make your own'))
+        expect(signIn).toHaveBeenCalledTimes(1)
+        expect(heading()).toBe(starterDay)
+        expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    test('signed in, shows the last opened plan, which Edit then opens', async () => {
+        localStorage.setItem('lastPlanId', 'a')
+        setSession('signedIn', memoryStore([plan('a', 'Mine')]))
+        open('#/')
+        expect(await screen.findByRole('heading', {name: 'Mine day'})).toBeTruthy()
+
+        await userEvent.click(button('Edit'))
+        expect(location.hash).toBe('#/edit/a')
+    })
+
+    test.each([
+        ['is gone', memoryStore()],
+        ['belongs to someone else', memoryStore([], ['a'])],
+    ])('shows the starter without an error if the last plan %s', async (_, store) => {
+        localStorage.setItem('lastPlanId', 'a')
+        setSession('signedIn', store)
+        open('#/')
+        await waitFor(() => expect(screen.queryByRole('status')).toBeNull())
+        expect(store.get).toHaveBeenCalledWith('a')
+        expect(heading()).toBe(starterDay)
+        expect(screen.queryByRole('alert')).toBeNull()
+
+        await userEvent.click(button('Edit'))
+        expect(location.hash).toBe('#/edit/starter')
+    })
+
+    test('a lost connection is explained above the starter, with a retry', async () => {
+        localStorage.setItem('lastPlanId', 'a')
+        const store = memoryStore([plan('a', 'Mine')])
+        store.get.mockRejectedValueOnce(unreachable())
+        setSession('signedIn', store)
+        open('#/')
+        expect((await screen.findByRole('alert')).textContent).toMatch(UNREACHABLE)
+        expect(heading()).toBe(starterDay)
+
+        await userEvent.click(button('Try again'))
+        expect(await screen.findByRole('heading', {name: 'Mine day'})).toBeTruthy()
+        expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    test('says so if the service cannot be reached and there is a last plan', async () => {
+        localStorage.setItem('lastPlanId', 'a')
+        setSession('unavailable')
+        open('#/')
+        expect(screen.getByRole('alert').textContent).toMatch(UNREACHABLE)
+        await userEvent.click(button('Try again'))
+        expect(retry).toHaveBeenCalledTimes(1)
+    })
+})
+
+describe('a plan\'s own page', () => {
+    test('offers sign-in, then shows the plan and remembers it', async () => {
+        setSession('signedOut')
+        open('#/plan/a')
+        signInGives(memoryStore([plan('a', 'Mine')]))
+        await userEvent.click(within(screen.getByRole('main')).getByRole('button', {name: 'Sign in'}))
+        expect(await screen.findByRole('heading', {name: 'Mine day'})).toBeTruthy()
+        expect(localStorage.getItem('lastPlanId')).toBe('a')
+    })
+
+    test.each(['#/plan/x', '#/edit/x', '#/plan/theirs'])('%s: an unknown plan says so and links home', async (hash) => {
+        setSession('signedIn', memoryStore([], ['theirs']))
+        open(hash)
+        expect(await screen.findByText(/^We can't find this plan/)).toBeTruthy()
+        expect(screen.getByRole('link', {name: 'Go to the home page'}).getAttribute('href')).toBe('#/')
+        expect(localStorage.getItem('lastPlanId')).toBeNull()
+    })
+
+    test('a failure can be retried', async () => {
+        const store = memoryStore([plan('a', 'Mine')])
+        store.get.mockRejectedValueOnce(unreachable())
+        setSession('signedIn', store)
+        open('#/plan/a')
+        expect((await screen.findByRole('alert')).textContent).toMatch(UNREACHABLE)
+        await userEvent.click(button('Try again'))
+        expect(await screen.findByRole('heading', {name: 'Mine day'})).toBeTruthy()
+    })
+})
+
+describe('My plans', () => {
+    test('asks to sign in when signed out', () => {
+        setSession('signedOut')
+        open('#/plans')
+        expect(within(screen.getByRole('main')).getByRole('button', {name: 'Sign in'})).toBeTruthy()
+        expect(screen.queryByRole('button', {name: 'New plan'})).toBeNull()
+    })
+
+    test('an empty list says so; New plan opens an unsaved draft', async () => {
+        const store = memoryStore()
+        setSession('signedIn', store)
+        open('#/plans')
+        expect(await screen.findByText('No plans yet')).toBeTruthy()
+
+        await userEvent.click(button('New plan'))
+        expect(await screen.findByRole('textbox', {name: 'Plan name'})).toBeTruthy()
+        expect(store.save).not.toHaveBeenCalled()
+    })
+
+    test('lists the plans as links', async () => {
+        setSession('signedIn', memoryStore([plan('a', 'Mine'), plan('b', 'برنامه من')]))
+        open('#/plans')
+        expect((await screen.findByRole('link', {name: /Mine/})).getAttribute('href')).toBe('#/plan/a')
+        expect(screen.getByText('برنامه من').getAttribute('dir')).toBe('auto')
+    })
+
+    test('a list that fails to load can be retried', async () => {
+        const store = memoryStore([plan('a', 'Mine')])
+        store.list.mockRejectedValueOnce(unreachable())
+        setSession('signedIn', store)
+        open('#/plans')
+        expect((await screen.findByRole('alert')).textContent).toMatch(UNREACHABLE)
+        await userEvent.click(button('Try again'))
+        expect(await screen.findByRole('link', {name: /Mine/})).toBeTruthy()
+    })
+
+    test('Copy the starter plan saves one copy, also after a failure, and opens it in the editor', async () => {
+        const store = memoryStore()
+        let fail = () => {}
+        store.save.mockImplementationOnce(() => new Promise((_, reject) => { fail = () => reject(unreachable()) }))
+        setSession('signedIn', store)
+        open('#/plans')
+        await userEvent.dblClick(button('Copy the starter plan'))
+        expect(store.save).toHaveBeenCalledTimes(1)
+        await act(async () => fail())
+        expect(screen.getByRole('alert').textContent).toMatch(UNREACHABLE)
+
+        await userEvent.click(button('Copy the starter plan'))
+        expect(await screen.findByRole('textbox', {name: 'Plan name'})).toBeTruthy()
+        expect(store.save).toHaveBeenCalledTimes(2)
+        const [id] = store.saved.keys()
+        expect(store.save.mock.calls.map((call) => call[0])).toEqual([id, id])
+        expect(location.hash).toBe(`#/edit/${id}`)
+        expect(localStorage.getItem('lastPlanId')).toBe(id)
+        expect(store.saved.get(id)?.days[0].id).not.toBe(starter.days[0].id)
+    })
+
+    test('deleting asks first', async () => {
+        const store = memoryStore([plan('a', 'Mine'), plan('b', 'Other')])
+        setSession('signedIn', store)
+        open('#/plans')
+        await userEvent.click(await screen.findByRole('button', {name: 'Delete Mine'}))
+        const dialog = screen.getByRole('dialog', {name: 'Delete this plan?'})
+        expect(within(dialog).getByText('Its share link will stop working too.')).toBeTruthy()
+        expect(document.activeElement?.textContent).toBe('Cancel')
+
+        await userEvent.click(within(dialog).getByRole('button', {name: 'Cancel'}))
+        expect(store.remove).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(button('Delete Mine'))
+
+        await userEvent.click(button('Delete Mine'))
+        await userEvent.click(button('Delete'))
+        await waitFor(() => expect(screen.queryByRole('link', {name: /Mine/})).toBeNull())
+        expect(store.remove).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({id: 'a'}))
+        expect(screen.getByRole('link', {name: /Other/})).toBeTruthy()
+        expect(document.activeElement).toBe(screen.getByRole('heading', {level: 1}))
+    })
+
+    test('a failed delete keeps the plan and says why', async () => {
+        const store = memoryStore([plan('a', 'Mine')])
+        store.remove.mockRejectedValueOnce(unreachable())
+        setSession('signedIn', store)
+        open('#/plans')
+        await userEvent.click(await screen.findByRole('button', {name: 'Delete Mine'}))
+        await userEvent.click(button('Delete'))
+        expect((await screen.findByRole('alert')).textContent).toMatch(UNREACHABLE)
+        expect(screen.getByRole('link', {name: /Mine/})).toBeTruthy()
+    })
+})

@@ -108,6 +108,14 @@ describe('useRoute', () => {
         expect(one.result.current.route).toEqual(plans)
     })
 
+    test('replacing leaves the current page out of the history', async () => {
+        const {result} = renderHook(useRoute)
+        await hashChange(() => result.current.go({page: 'about'}, {replace: true}))
+        expect(result.current.route).toEqual({page: 'about'})
+        await hashChange(() => history.back())
+        expect(result.current.route).toEqual(plans)
+    })
+
     test('going to the current page does not ask', () => {
         const {result} = renderHook(useRoute)
         act(() => result.current.setGuard(true))

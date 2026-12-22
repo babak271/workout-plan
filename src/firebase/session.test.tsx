@@ -271,6 +271,8 @@ describe('the app', () => {
         // finishing some other way, or trying again, clears it
         await answer('alice')
         expect(screen.queryByRole('alert')).toBeNull()
+        await answer(null)
+        expect(screen.queryByRole('alert')).toBeNull() // and it does not come back
     })
 
     test('unreachable is explained when someone tries to sign in, with a retry', async () => {

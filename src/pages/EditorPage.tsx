@@ -1,0 +1,62 @@
+import {useCallback, useEffect, useState} from 'react'
+import Button from '../components/button.tsx'
+import {ErrorText, Notice, PageTitle, PlanNotice, SignInNotice} from '../components/notices.tsx'
+import PlanEditor from '../components/plan_editor.tsx'
+import {useSession} from '../firebase/session.tsx'
+import {useCopyStarter} from '../firebase/useCopyStarter.ts'
+import {usePlan} from '../firebase/usePlan.ts'
+import {emptyPlan, newId} from '../lib/plan.ts'
+import type {PlanContent} from '../types/plan.ts'
+
+/** `id` is a plan's ID, 'starter', or 'new' for a plan that is not stored yet. */
+export default function EditorPage({id}: { id: string }) {
+    if (id === 'starter') return <CopyStarter/>
+    return <Editor id={id} title={id === 'new' ? 'New plan' : 'Edit plan'}/>
+}
+
+function Editor({id, title}: { id: string, title: string }) {
+    const {status} = useSession()
+    const load = usePlan(id === 'new' ? null : id)
+    // the ID is made here, not on Save, so that saving again after a failure cannot give two plans
+    const [newPlan] = useState(() => ({id: newId(), content: emptyPlan()}))
+    // once open it stays, also when the person is signed out, so that no edits are lost
+    const [opened, setOpened] = useState<{ id: string, content: PlanContent }>()
+    const close = useCallback(() => setOpened(undefined), [])
+
+    if (opened) return <PlanEditor {...opened} title={title} onSignedOut={close}/>
+
+    if (status === 'signedIn') {
+        if (id === 'new') setOpened(newPlan)
+        else if (load.state === 'done' && load.value) setOpened({id, content: load.value})
+    }
+    return <PlanNotice title={title} load={load}/>
+}
+
+/** The starter cannot be changed itself. */
+function CopyStarter() {
+    const {status} = useSession()
+    const {copyStarter, busy, message} = useCopyStarter({replace: true})
+    // They signed in to get the copy. It has to wait for the store of the new session.
+    const [pending, setPending] = useState(false)
+
+    useEffect(() => {
+        if (!pending || status !== 'signedIn') return
+        setPending(false)
+        copyStarter()
+    }, [pending, status, copyStarter])
+
+    const label = 'Make a copy to edit'
+    const reason = <p>The starter plan stays as it is. Make your own copy, and change that.</p>
+    return (
+        <>
+            <PageTitle>Edit plan</PageTitle>
+            {status === 'signedIn' ? (
+                <Notice>
+                    {reason}
+                    {message && <ErrorText>{message}</ErrorText>}
+                    <Button primary disabled={busy} onClick={copyStarter}>{busy ? 'Making a copy…' : label}</Button>
+                </Notice>
+            ) : <SignInNotice needed label={label} onSignedIn={() => setPending(true)}>{reason}</SignInNotice>}
+        </>
+    )
+}

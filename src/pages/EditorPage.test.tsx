@@ -1,0 +1,461 @@
+import {act, render, screen, waitFor, within} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
+import App from '../App'
+import {ServiceError} from '../firebase/errors'
+import {type LibraryExercise, loadLibrary} from '../lib/library'
+import {starter} from '../starter'
+import {memoryStore, resetSession, setSession, signIn, signInGives} from '../test/session'
+import type {Exercise, Plan} from '../types/plan'
+
+vi.mock('../firebase/session', () => import('../test/session'))
+vi.mock('../lib/library', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../lib/library')>(),
+    loadLibrary: vi.fn(),
+}))
+
+const entry = (id: string, title: string, primary: string[]): LibraryExercise =>
+    ({id, title, primary, secondary: [], equipment: [], svg: [`svg/${id}.svg`]})
+const library = [
+    entry('0121', 'Front Squat', ['quadriceps']),
+    entry('0122', 'Barbell Squat', ['quadriceps']),
+    entry('0200', 'Calf Raise', ['soleus']),
+    entry('0201', 'Jump', ['gastrocnemius']),
+]
+
+const exercise = (id: string, name: string, over: Partial<Exercise> = {}): Exercise =>
+    ({id, name, repeat: '', libraryId: null, video: null, ...over})
+
+/** Day 1: Squat, then Fly & Dip. Day 2: Run. */
+const mine = (): Plan => ({
+    id: 'a', name: 'Mine', description: '', shareId: null,
+    days: [
+        {
+            id: 'd1', name: 'Day 1', info: '', movements: [
+                {id: 'm1', exercises: [exercise('e1', 'Squat')]},
+                {id: 'm2', exercises: [exercise('e2', 'Fly'), exercise('e3', 'Dip')]},
+            ],
+        },
+        {id: 'd2', name: 'Day 2', info: '', movements: [{id: 'm3', exercises: [exercise('e4', 'Run')]}]},
+    ],
+})
+
+const confirm = vi.fn<(message?: string) => boolean>()
+const user = userEvent.setup()
+
+const open = (hash: string) => {
+    history.replaceState(null, '', hash)
+    render(<App/>)
+}
+const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', {name})
+const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', {name})
+const click = (name: string | RegExp) => user.click(button(name))
+const fill = async (input: HTMLElement, text: string) => {
+    await user.clear(input)
+    await user.type(input, text)
+}
+const focused = () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent
+
+/** The editor on the plan above, with the store it saves to */
+async function edit(plan = mine()) {
+    const store = memoryStore([plan])
+    setSession('signedIn', store)
+    open('#/edit/a')
+    await screen.findByRole('textbox', {name: 'Plan name'})
+    return store
+}
+
+async function save(store: ReturnType<typeof memoryStore>) {
+    await click('Save')
+    await waitFor(() => expect(location.hash).toBe('#/plan/a'))
+    return store.saved.get('a')!
+}
+const names = (plan: Plan) => plan.days.map((d) => d.movements.map((m) => m.exercises.map((e) => e.name)))
+
+beforeEach(() => {
+    resetSession()
+    localStorage.clear()
+    vi.mocked(loadLibrary).mockReset().mockResolvedValue(library)
+    confirm.mockReset().mockReturnValue(true)
+    vi.stubGlobal('confirm', confirm)
+})
+
+afterEach(() => { vi.unstubAllGlobals() })
+
+describe('the starter plan', () => {
+    test('is copied first, and the copy opens', async () => {
+        const store = memoryStore()
+        setSession('signedIn', store)
+        open('#/edit/starter')
+        const pages = history.length
+        await click('Make a copy to edit')
+        expect((await screen.findByRole<HTMLInputElement>('textbox', {name: 'Plan name'})).value).toBe(starter.name)
+        const [id] = store.saved.keys()
+        expect(location.hash).toBe(`#/edit/${id}`)
+        expect(history.length).toBe(pages) // Back does not offer to make another copy
+        expect(signIn).not.toHaveBeenCalled()
+    })
+
+    test('signed out, signing in comes first and the copy then follows by itself', async () => {
+        setSession('signedOut')
+        open('#/edit/starter')
+        const store = memoryStore()
+        signInGives(store)
+        await click('Make a copy to edit')
+        expect(await screen.findByRole('textbox', {name: 'Plan name'})).toBeTruthy()
+        expect(store.save).toHaveBeenCalledTimes(1)
+    })
+
+    test('cancelling sign-in copies nothing, not even after signing in elsewhere', async () => {
+        setSession('signedOut')
+        open('#/edit/starter')
+        await click('Make a copy to edit')
+        const store = memoryStore()
+        setSession('signedIn', store)
+        await act(async () => {})
+        expect(store.save).not.toHaveBeenCalled()
+        expect(button('Make a copy to edit').disabled).toBe(false)
+    })
+})
+
+describe('editing', () => {
+    test('renames the plan and a day', async () => {
+        const store = await edit()
+        await fill(field('Plan name'), 'برنامه من')
+        await fill(field('Day name'), 'Legs')
+        const saved = await save(store)
+        expect(saved.name).toBe('برنامه من')
+        expect(saved.days.map((d) => d.name)).toEqual(['Legs', 'Day 2'])
+        expect(await screen.findByRole('heading', {name: 'Legs'})).toBeTruthy()
+        expect(localStorage.getItem('lastPlanId')).toBe('a')
+    })
+
+    test('user-entered fields take their direction from the text and enforce the limits', async () => {
+        await edit()
+        for (const input of screen.getAllByRole<HTMLInputElement>('textbox')) {
+            expect(input.dir).toBe('auto')
+        }
+        expect(field('Plan name').maxLength).toBe(100)
+        expect(field('Plan description (optional)').maxLength).toBe(500)
+    })
+
+    test('adds, moves and removes a day', async () => {
+        const store = await edit()
+        expect(button('Move Day 1 up').disabled).toBe(true)
+        expect(button('Move Day 2 down').disabled).toBe(true)
+
+        await click('Add day')
+        expect(document.activeElement).toBe(screen.getAllByRole('textbox', {name: 'Day name'})[1])
+        await click('Move Day 3 up')
+        expect(focused()).toBe('Move Day 3 up')
+        await click('Move Day 3 up')
+        expect(focused()).toBe('Move Day 3 down') // up is disabled at the top
+
+        await click('Remove Day 2') // it has an exercise
+        const dialog = screen.getByRole('dialog', {name: 'Remove Day 2?'})
+        await user.click(within(dialog).getByRole('button', {name: 'Cancel'}))
+        expect(button('Remove Day 2')).toBeTruthy()
+        await click('Remove Day 2')
+        await click('Remove')
+        expect(focused()).toBe('Day 1') // the day that is left in its place
+
+        expect((await save(store)).days.map((d) => d.name)).toEqual(['Day 3', 'Day 1'])
+    })
+
+    test('removing the last day leaves a message and a working "Add day"', async () => {
+        const plan = mine()
+        plan.days = [{...plan.days[0], movements: []}]
+        const store = await edit(plan)
+        await click('Remove Day 1') // nothing in it, so no question
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(screen.getByText('This plan has no days yet')).toBeTruthy()
+        expect(document.activeElement).toBe(button('Add day'))
+
+        await click('Add day')
+        expect(screen.queryByText('This plan has no days yet')).toBeNull()
+        expect((await save(store)).days.map((d) => d.name)).toEqual(['Day 1'])
+    })
+
+    test('moves and removes movements, and drops empty ones on Save', async () => {
+        const store = await edit()
+        await click('Move movement 1 down')
+        expect(focused()).toBe('Move movement 2 up')
+        await click('Add movement')
+        expect(document.activeElement).toBe(button('Add exercise to movement 3'))
+
+        await click('Remove movement 1') // Fly & Dip
+        await user.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Remove'}))
+        expect(focused()).toBe('Movement 1')
+
+        expect(names(await save(store))).toEqual([[['Squat']], [['Run']]])
+    })
+
+    test('moves and removes exercises inside a movement, without a question', async () => {
+        const store = await edit()
+        await click('Move Dip up')
+        await click('Remove Fly')
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(names(await save(store))[0]).toEqual([['Squat'], ['Dip']])
+    })
+
+    test('an empty day name falls back to its number', async () => {
+        const store = await edit()
+        await user.clear(field('Day name'))
+        expect((await save(store)).days[0].name).toBe('Day 1')
+    })
+
+    test('stops adding at the limits', async () => {
+        const plan = mine()
+        plan.days = Array.from({length: 14}, (_, i) => ({...plan.days[1], id: `d${i}`, movements: []}))
+        plan.days[0].movements = [
+            {id: 'm', exercises: Array.from({length: 6}, (_, i) => exercise(`e${i}`, `E${i}`))},
+        ]
+        await edit(plan)
+        expect(button('Add day').disabled).toBe(true)
+        expect(button('Add exercise to movement 1').disabled).toBe(true)
+        expect(button('Add movement').disabled).toBe(false)
+    })
+})
+
+describe('the exercise picker', () => {
+    const openPicker = async () => {
+        await click('Add exercise to movement 1')
+        return within(await screen.findByRole('dialog', {name: 'Add exercise'}))
+    }
+
+    test('adds a library exercise to the same movement', async () => {
+        const store = await edit()
+        const picker = await openPicker()
+        await user.type(picker.getByRole('textbox', {name: 'Search or type a name'}), 'barbell')
+        await user.click(await picker.findByRole('button', {name: /Barbell Squat/}))
+
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(document.activeElement).toBe(screen.getAllByRole('textbox', {name: 'Sets and reps'})[1])
+        expect((await save(store)).days[0].movements[0].exercises).toEqual([
+            exercise('e1', 'Squat'),
+            {id: expect.any(String), name: 'Barbell Squat', repeat: '', libraryId: '0122', video: null},
+        ])
+    })
+
+    test('"Use this name" adds a custom exercise', async () => {
+        const store = await edit()
+        const picker = await openPicker()
+        const use = picker.getByRole<HTMLButtonElement>('button', {name: 'Use this name'})
+        expect(use.disabled).toBe(true)
+        await user.type(picker.getByRole('textbox'), 'My move')
+        await user.click(use)
+        expect((await save(store)).days[0].movements[0].exercises[1]).toMatchObject({name: 'My move', libraryId: null})
+    })
+
+    test('filters by the labels of primary muscles', async () => {
+        await edit()
+        const picker = await openPicker()
+        await picker.findByRole('button', {name: /Front Squat/})
+        const muscle = picker.getByRole('combobox', {name: 'Muscle'})
+        expect(within(muscle).getAllByRole('option').map((o) => o.textContent)).toEqual(['All muscles', 'Calves', 'Quads'])
+
+        await user.selectOptions(muscle, 'Calves')
+        expect(picker.queryByRole('button', {name: /Front Squat/})).toBeNull()
+        expect(picker.getByRole('button', {name: /Calf Raise/}).querySelector('img')?.getAttribute('loading')).toBe('lazy')
+        expect(picker.getByRole('button', {name: /Jump/})).toBeTruthy()
+        expect(picker.getByRole('status').textContent).toBe('2 exercises')
+    })
+
+    test('without the library a custom name still works, and there is a retry', async () => {
+        vi.mocked(loadLibrary).mockRejectedValueOnce(new Error('offline'))
+        await edit()
+        const picker = await openPicker()
+        expect((await picker.findByRole('alert')).textContent).toBe('The exercise library didn\'t load.')
+        await user.type(picker.getByRole('textbox'), 'My move')
+        expect(picker.getByRole<HTMLButtonElement>('button', {name: 'Use this name'}).disabled).toBe(false)
+
+        await user.clear(picker.getByRole('textbox'))
+        await user.click(picker.getByRole('button', {name: 'Try again'}))
+        expect(await picker.findByRole('button', {name: /Barbell Squat/})).toBeTruthy()
+    })
+
+    test('keeps focus inside, and gives it back on Escape', async () => {
+        await edit()
+        const picker = await openPicker()
+        await picker.findByRole('button', {name: /Jump/})
+        expect(document.activeElement).toBe(picker.getByRole('textbox'))
+        const close = picker.getByRole('button', {name: 'Close'})
+        close.focus()
+        await user.tab({shift: true})
+        expect(document.activeElement).toBe(picker.getByRole('button', {name: /Jump/}))
+        await user.tab()
+        expect(document.activeElement).toBe(close)
+
+        await user.keyboard('{Escape}')
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(document.activeElement).toBe(button('Add exercise to movement 1'))
+    })
+
+    test('changes the picture of an exercise and keeps the name they gave it', async () => {
+        const store = await edit()
+        await click('Add picture to Squat')
+        await user.click(await screen.findByRole('button', {name: /Barbell Squat/}))
+        expect(document.activeElement).toBe(button('Change picture of Squat'))
+        expect((await save(store)).days[0].movements[0].exercises).toEqual([exercise('e1', 'Squat', {libraryId: '0122'})])
+    })
+})
+
+describe('checks before saving', () => {
+    const VIMEO = 'Use a YouTube or Aparat link.'
+    const video = () => screen.getAllByRole<HTMLInputElement>('textbox', {name: 'Video link (optional)'})[0]
+
+    test('a Vimeo link is refused when the field is left and on Save', async () => {
+        const store = await edit()
+        await user.type(video(), 'https://vimeo.com/1')
+        expect(screen.queryByText(VIMEO)).toBeNull()
+        await user.tab()
+        expect(screen.getByRole('alert').textContent).toBe(VIMEO)
+        expect(video().getAttribute('aria-describedby')).toBe(screen.getByRole('alert').id)
+
+        await click('Save')
+        expect(store.save).not.toHaveBeenCalled()
+        expect(document.activeElement).toBe(video())
+        expect(video().value).toBe('https://vimeo.com/1')
+    })
+
+    test('a good link is shown and saved as its embed URL; emptying the field removes it', async () => {
+        const embed = 'https://www.youtube.com/embed/AQjvdYAM7Q8'
+        const store = await edit()
+        await user.type(video(), 'youtu.be/AQjvdYAM7Q8')
+        await user.tab()
+        expect(video().value).toBe(embed)
+        expect((await save(store)).days[0].movements[0].exercises[0].video).toBe(embed)
+
+        await click('Edit')
+        await screen.findByRole('textbox', {name: 'Plan name'})
+        expect(video().value).toBe(embed)
+        await user.clear(video())
+        expect((await save(store)).days[0].movements[0].exercises[0].video).toBeNull()
+    })
+
+    test('an empty plan name blocks Save, is explained and gets focus', async () => {
+        const store = await edit()
+        await user.clear(field('Plan name'))
+        await click('Save')
+        expect(screen.getByRole('alert').textContent).toBe('Give your plan a name.')
+        expect(field('Plan name').getAttribute('aria-invalid')).toBe('true')
+        expect(document.activeElement).toBe(field('Plan name'))
+        expect(store.save).not.toHaveBeenCalled()
+
+        await user.type(field('Plan name'), 'x')
+        expect(screen.queryByRole('alert')).toBeNull()
+    })
+
+    test('an unnamed exercise blocks Save, and its closed day opens', async () => {
+        const store = await edit()
+        await click(/^Day 1/) // closes it
+        await click(/^Day 2/)
+        await user.clear(field('Exercise name'))
+        await click(/^Day 2/)
+        expect(screen.queryByRole('textbox', {name: 'Exercise name'})).toBeNull()
+
+        await click('Save')
+        expect(screen.getByRole('alert').textContent).toBe('Give every exercise a name.')
+        expect(document.activeElement).toBe(field('Exercise name'))
+        expect(store.save).not.toHaveBeenCalled()
+    })
+})
+
+describe('saving', () => {
+    test('is disabled while saving, so two quick clicks save once', async () => {
+        const store = await edit()
+        let finish = () => {}
+        store.save.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+        await user.dblClick(button('Save'))
+        expect(button('Saving…').disabled).toBe(true)
+        expect(store.save).toHaveBeenCalledTimes(1)
+        await act(async () => finish())
+        expect(location.hash).toBe('#/plan/a')
+    })
+
+    test('a new plan gets its ID when it opens: a failed save keeps the edits and a retry reuses it', async () => {
+        const store = memoryStore()
+        store.save.mockRejectedValueOnce(new ServiceError('unreachable'))
+        setSession('signedIn', store)
+        open('#/edit/new')
+        await fill(field('Plan name'), 'Fresh')
+        await click('Save')
+        expect((await screen.findByRole('alert')).textContent).toMatch(/^Can't reach the service/)
+        expect(field('Plan name').value).toBe('Fresh')
+        expect(document.activeElement).toBe(button('Save'))
+
+        await click('Save')
+        await waitFor(() => expect(location.hash).toMatch(/^#\/plan\//))
+        const ids = store.save.mock.calls.map((call) => call[0])
+        expect(ids).toHaveLength(2)
+        expect(ids[0]).toBe(ids[1])
+        expect(location.hash).toBe(`#/plan/${ids[0]}`)
+        expect(confirm).not.toHaveBeenCalled()
+    })
+
+    test('someone who left while it was saving is not pulled back, but home will show the plan', async () => {
+        const store = memoryStore()
+        setSession('signedIn', store)
+        open('#/edit/new')
+        let finish = () => {}
+        store.save.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+        await click('Save')
+        await click('My plans')
+        await screen.findByRole('heading', {name: 'My plans'})
+        await act(async () => finish())
+        expect(location.hash).toBe('#/plans')
+        expect(localStorage.getItem('lastPlanId')).toBe(store.save.mock.calls[0][0])
+    })
+})
+
+describe('unsaved changes', () => {
+    /** whether the browser would ask before closing the page */
+    const closingAsks = () => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))
+
+    test('leaving asks first', async () => {
+        await edit()
+        await user.type(field('Plan name'), '!')
+        confirm.mockReturnValue(false)
+        await click('My plans')
+        expect(confirm).toHaveBeenCalledExactlyOnceWith('Leave without saving?')
+        expect(field('Plan name').value).toBe('Mine!')
+
+        confirm.mockReturnValue(true)
+        await click('My plans')
+        expect(await screen.findByRole('heading', {name: 'My plans'})).toBeTruthy()
+    })
+
+    test('without changes nothing asks', async () => {
+        await edit()
+        expect(closingAsks()).toBe(false)
+        await click('My plans')
+        expect(confirm).not.toHaveBeenCalled()
+    })
+
+    test('closing the page asks only while there are changes', async () => {
+        const store = await edit()
+        await user.type(field('Plan name'), '!')
+        expect(closingAsks()).toBe(true)
+        await save(store)
+        await screen.findByRole('heading', {name: 'Day 1'})
+        expect(closingAsks()).toBe(false)
+    })
+
+    test('survive being signed out, and can be saved after signing in again', async () => {
+        const store = await edit()
+        await user.type(field('Plan name'), '!')
+        setSession('signedOut')
+        expect(field('Plan name').value).toBe('Mine!')
+        expect(screen.queryByRole('button', {name: 'Save'})).toBeNull()
+
+        signInGives(store)
+        await click('Sign in to save')
+        expect((await save(store)).name).toBe('Mine!')
+    })
+
+    test('signing out without changes closes the plan', async () => {
+        await edit()
+        setSession('signedOut')
+        expect(screen.queryByRole('textbox')).toBeNull()
+    })
+})

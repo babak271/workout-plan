@@ -15,4 +15,7 @@
   /* Custom colors */
   --color-primary: #DB2777;
   --color-secondary: #9CA3AF;
+
+  /* keeps what gets the focus clear of the bar at the top and the footer */
+  scroll-padding: 5rem 0 8rem;
 }

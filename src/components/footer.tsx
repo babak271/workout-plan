@@ -6,14 +6,15 @@ import type {Route} from '../lib/route.ts'
 import {useRoute} from '../lib/useRoute.ts'
 
 /** The plan on screen, which the Edit button opens */
-function currentPlanId(route: Route): string | null {
-    if (route.page === 'home') return 'starter'
+function currentPlanId(route: Route, homePlanId: string): string | null {
+    if (route.page === 'home') return homePlanId
     return route.page === 'plan' || route.page === 'edit' ? route.id : null
 }
 
-export default function Footer() {
+/** `homePlanId` is the plan that the home page shows. */
+export default function Footer({homePlanId}: { homePlanId: string }) {
     const {route, go} = useRoute()
-    const planId = currentPlanId(route)
+    const planId = currentPlanId(route, homePlanId)
 
     return (
         <>
