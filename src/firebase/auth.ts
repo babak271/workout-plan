@@ -34,12 +34,27 @@ export function onUser(callback: (uid: string | null, store: PlanStore) => void)
 
 const CANCELLED: unknown[] = ['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled']
 
-// The only sign that Firebase got as far as opening its window. The newest sign-in listens, as it cancels the others.
-let onWindowOpen = () => {}
-const openWindow = window.open
-window.open = (...args) => {
-    onWindowOpen()
-    return openWindow.apply(window, args)
+const windowListeners = new Set<() => void>()
+let originalOpen = window.open
+
+/**
+ * Calls back when something opens a window, which is the only sign that Firebase got that far.
+ * window.open is replaced from the first listener until the last one has stopped, as sign-ins can overlap.
+ * Returns the function that stops it.
+ */
+function onWindowOpen(listener: () => void): () => void {
+    if (windowListeners.size === 0) {
+        originalOpen = window.open
+        window.open = (...args) => {
+            windowListeners.forEach((notify) => notify())
+            return originalOpen.apply(window, args)
+        }
+    }
+    windowListeners.add(listener)
+    return () => {
+        windowListeners.delete(listener)
+        if (windowListeners.size === 0) window.open = originalOpen
+    }
 }
 
 /**
@@ -48,15 +63,19 @@ window.open = (...args) => {
  * Once there is, the person may take as long as they need.
  */
 async function unlessNoWindowOpens<T>(signIn: () => Promise<T>): Promise<T> {
+    // In an iOS Home Screen app Firebase clicks a link instead, so there is no telling when the window opens.
+    if ((navigator as { standalone?: boolean }).standalone) return signIn()
+
     let timer: ReturnType<typeof setTimeout> | undefined
     const noWindow = new Promise<never>((_, reject) => {
         timer = setTimeout(() => reject(new ServiceError('unreachable')), TIMEOUT_MS)
     })
-    onWindowOpen = () => clearTimeout(timer)
+    const stopListening = onWindowOpen(() => clearTimeout(timer))
     try {
         return await Promise.race([signIn(), noWindow])
     } finally {
         clearTimeout(timer)
+        stopListening()
     }
 }
 

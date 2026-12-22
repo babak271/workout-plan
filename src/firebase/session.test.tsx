@@ -13,7 +13,6 @@ const sdk = vi.hoisted(() => ({
     signInWithPopup: vi.fn(),
     signOut: vi.fn(),
 }))
-vi.hoisted(() => { window.open = () => null }) // jsdom has none; auth.ts wraps it
 const config = vi.hoisted(() => ({emulated: false, firebaseConfig: {projectId: 'fake'} as object | null}))
 
 vi.mock('./config', () => config)
@@ -49,6 +48,7 @@ const answer = async (uid: string | null) => {
 const failWith = (code: string) => sdk.signInWithPopup.mockRejectedValue(Object.assign(new Error(code), {code}))
 
 beforeEach(() => {
+    window.open = () => null // jsdom has none
     sdk.listeners.clear()
     sdk.signInWithPopup.mockReset()
     sdk.signOut.mockReset().mockResolvedValue(undefined)
@@ -56,7 +56,10 @@ beforeEach(() => {
     history.replaceState(null, '', '#/')
 })
 
-afterEach(() => { vi.useRealTimers() })
+afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+})
 
 describe('useSession', () => {
     const renderProbe = () => render(<SessionProvider><Probe/></SessionProvider>)
@@ -168,6 +171,58 @@ describe('useSession', () => {
             await vi.advanceTimersByTimeAsync(300_000)
             finish()
             await expect(signedIn).resolves.toBe(true)
+        })
+
+        // there Firebase opens the window by clicking a link, so nobody can tell when it did
+        test('has no time limit in an iOS Home Screen app', async () => {
+            vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+            vi.stubGlobal('navigator', Object.create(navigator, {standalone: {value: true}}))
+            let finish = () => {}
+            sdk.signInWithPopup.mockReturnValue(new Promise<void>((resolve) => { finish = resolve }))
+            const signedIn = session.signIn()
+            signedIn.catch(() => {}) // looked at below
+            await vi.advanceTimersByTimeAsync(300_000)
+            finish()
+            await expect(signedIn).resolves.toBe(true)
+        })
+
+        describe('watches window.open only while it runs', () => {
+            const original = vi.fn(() => null)
+            beforeEach(() => {
+                original.mockClear()
+                window.open = original
+            })
+
+            test.each([
+                ['success', () => sdk.signInWithPopup.mockResolvedValue({})],
+                ['cancellation', () => failWith('auth/popup-closed-by-user')],
+                ['failure', () => failWith('auth/popup-blocked')],
+            ])('and restores it after %s', async (_, prepare) => {
+                prepare()
+                const signingIn = session.signIn()
+                expect(window.open).not.toBe(original)
+                window.open('about:blank', 'name')
+                expect(original).toHaveBeenCalledExactlyOnceWith('about:blank', 'name')
+                await signingIn.catch(() => {})
+                expect(window.open).toBe(original)
+            })
+
+            test.each([['first', 0], ['second', 1]])('also when two overlap and the %s ends first', async (_, first) => {
+                vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+                const finish: (() => void)[] = []
+                sdk.signInWithPopup.mockImplementation(() => new Promise<void>((resolve) => { finish.push(resolve) }))
+                const calls = [session.signIn(), session.signIn()]
+
+                finish[first]()
+                await calls[first]
+                window.open('about:blank') // the one still running must notice, or it times out
+                await vi.advanceTimersByTimeAsync(20_000)
+                finish[1 - first]()
+                await expect(calls[1 - first]).resolves.toBe(true)
+
+                expect(original).toHaveBeenCalledTimes(1)
+                expect(window.open).toBe(original)
+            })
         })
     })
 })

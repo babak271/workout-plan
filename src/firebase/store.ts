@@ -58,9 +58,9 @@ export function createPlanStore(db: Firestore, uid: string | null): PlanStore {
     const planRef = (id: string) => doc(db, 'plans', id)
     const shareRef = (shareId: string) => doc(db, 'shares', shareId)
 
-    async function read<T>(request: () => Promise<T>): Promise<T> {
+    async function request<T>(call: (signal: AbortSignal) => Promise<T>): Promise<T> {
         try {
-            return await withTimeout(request)
+            return await withTimeout(call)
         } catch (error) {
             throw toServiceError(error)
         }
@@ -74,18 +74,22 @@ export function createPlanStore(db: Firestore, uid: string | null): PlanStore {
         id: string,
         write: (transaction: Transaction, stored: DocumentSnapshot, ref: DocumentReference) => T,
     ): Promise<T> {
-        for (let attempt = 1; ; attempt++) {
-            try {
-                return await withTimeout((signal) => runTransaction(db, async (transaction) => {
-                    const ref = planRef(id)
-                    const stored = await transaction.get(ref)
-                    signal.throwIfAborted()
-                    return write(transaction, stored, ref)
-                }, {maxAttempts: 1})) // Firestore's own retries take seconds and would outlive the timeout
-            } catch (error) {
-                if (attempt === MAX_ATTEMPTS || !CONFLICTS.includes(errorCode(error))) throw toServiceError(error)
+        // one time limit for all attempts together
+        return request(async (signal) => {
+            for (let attempt = 1; ; attempt++) {
+                signal.throwIfAborted()
+                try {
+                    return await runTransaction(db, async (transaction) => {
+                        const ref = planRef(id)
+                        const stored = await transaction.get(ref)
+                        signal.throwIfAborted()
+                        return write(transaction, stored, ref)
+                    }, {maxAttempts: 1}) // Firestore's own retries take seconds and would outlive the timeout
+                } catch (error) {
+                    if (attempt === MAX_ATTEMPTS || !CONFLICTS.includes(errorCode(error))) throw error
+                }
             }
-        }
+        })
     }
 
     function requireUser() {
@@ -96,7 +100,7 @@ export function createPlanStore(db: Firestore, uid: string | null): PlanStore {
         async list() {
             requireUser()
             const mine = query(collection(db, 'plans'), where('ownerUid', '==', uid))
-            const {docs} = await read(() => getDocs(mine))
+            const {docs} = await request(() => getDocs(mine))
             // sorted here, because Firestore would need an index created by hand
             const changed = (snapshot: DocumentSnapshot) => (snapshot.get('updatedAt') as Timestamp).toMillis()
             return docs
@@ -107,7 +111,7 @@ export function createPlanStore(db: Firestore, uid: string | null): PlanStore {
 
         async get(id) {
             requireUser()
-            const snapshot = await read(() => getDoc(planRef(id)))
+            const snapshot = await request(() => getDoc(planRef(id)))
             return snapshot.exists() ? valid(toPlan(snapshot)) : null
         },
 
@@ -155,7 +159,7 @@ export function createPlanStore(db: Firestore, uid: string | null): PlanStore {
         },
 
         async getShare(shareId) {
-            const snapshot = await read(() => getDoc(shareRef(shareId)))
+            const snapshot = await request(() => getDoc(shareRef(shareId)))
             return snapshot.exists() ? valid(parseContent(snapshot.data())) : null
         },
     }

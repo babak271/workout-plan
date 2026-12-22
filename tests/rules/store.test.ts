@@ -169,6 +169,33 @@ describe('a save that timed out', () => {
     })
 })
 
+it('conflicts that are slow to come back share one 10-second limit', async () => {
+    let requests = 0
+    vi.stubGlobal('fetch', async (url: unknown) => {
+        requests++
+        if (String(url).endsWith(':batchGet')) {
+            const missing = `projects/${PROJECT}/databases/(default)/documents/plans/a`
+            return Response.json([{missing, readTime: '2026-01-01T00:00:00Z'}])
+        }
+        await new Promise((resolve) => setTimeout(resolve, 3_000))
+        return Response.json({error: {message: 'conflict'}}, {status: 409})
+    })
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    const outcome = vi.fn()
+    alice.save('a', content('Legs')).catch(outcome)
+
+    await vi.advanceTimersByTimeAsync(9_900)
+    expect(outcome).not.toHaveBeenCalled()
+    expect(requests).toBeGreaterThan(4) // it did try again
+    await vi.advanceTimersByTimeAsync(100)
+    expect(outcome).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({kind: 'unreachable'}))
+
+    // the last conflict arrives after the deadline
+    const sent = requests
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(requests).toBe(sent)
+})
+
 describe('list', () => {
     it('has the person’s own plans, the last changed first', async () => {
         await saved('b')
