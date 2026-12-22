@@ -20,7 +20,7 @@ const NOTHING_YET: LibraryExercise[] = []
 
 const muscleNames = ({primary}: LibraryExercise) => [...new Set(primary.map(muscleLabel))]
 
-/** Picks an exercise from the library, or takes a typed name, which works without the library too */
+/** Picks an exercise from the library, or takes a typed name, which works without the library too. For `current`, only the picture. */
 export default function ExercisePicker({current, onPick, onClose}: ExercisePickerProps) {
     const load = useLoad(loadLibrary)
     const [text, setText] = useState('')
@@ -35,8 +35,16 @@ export default function ExercisePicker({current, onPick, onClose}: ExercisePicke
     return (
         <Dialog title={current ? 'Choose a picture' : 'Add exercise'} onClose={onClose} initialFocus={search} tall>
             <div className="flex flex-col gap-3">
-                <TextField ref={search} label="Search or type a name" value={text} maxLength={LIMITS.name} onChange={setText}/>
-                <Button disabled={!text.trim()} onClick={() => pick(text)}>Use this name</Button>
+                <TextField
+                    ref={search}
+                    label={current ? 'Search' : 'Search or type a name'}
+                    value={text}
+                    maxLength={LIMITS.name}
+                    onChange={setText}
+                />
+                {current
+                    ? <Button onClick={() => onPick({...current, libraryId: null})}>No picture</Button>
+                    : <Button disabled={!text.trim()} onClick={() => pick(text)}>Use this name</Button>}
                 {load.state === 'loading' && <Waiting>Loading exercises…</Waiting>}
                 {load.state === 'failed' && (
                     <ErrorWithRetry message="The exercise library didn't load." onRetry={load.retry}/>
@@ -57,7 +65,7 @@ export default function ExercisePicker({current, onPick, onClose}: ExercisePicke
                         <p role="status" className="text-sm text-gray-600">
                             {found.length} {found.length === 1 ? 'exercise' : 'exercises'}
                         </p>
-                        {found.length === 0 && <Notice><p>Nothing found. You can use your own name instead.</p></Notice>}
+                        {found.length === 0 && <Notice><p>Nothing found.{!current && ' You can use your own name instead.'}</p></Notice>}
                         <ul>
                             {found.map((entry) => (
                                 <li key={entry.id} className="border-t border-slate-100">

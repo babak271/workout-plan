@@ -302,6 +302,23 @@ describe('the exercise picker', () => {
         expect(document.activeElement).toBe(button('Change picture of Squat'))
         expect((await save(store)).days[0].movements[0].exercises).toEqual([exercise('e1', 'Squat', {libraryId: '0122'})])
     })
+
+    test('"No picture" removes only the picture', async () => {
+        const video = 'https://www.youtube.com/embed/AQjvdYAM7Q8'
+        const plan = mine()
+        plan.days[0].movements[0].exercises = [exercise('e1', 'Barbell Squat', {repeat: '3×10', libraryId: '0122', video})]
+        const store = await edit(plan)
+        await click('Change picture of Barbell Squat')
+        const picker = within(screen.getByRole('dialog', {name: 'Choose a picture'}))
+        expect(picker.queryByRole('button', {name: 'Use this name'})).toBeNull()
+        await user.type(picker.getByRole('textbox', {name: 'Search'}), 'zzz')
+        expect(await picker.findByText('Nothing found.')).toBeTruthy()
+
+        await user.click(picker.getByRole('button', {name: 'No picture'}))
+        expect(document.activeElement).toBe(button('Add picture to Barbell Squat'))
+        expect((await save(store)).days[0].movements[0].exercises)
+            .toEqual([exercise('e1', 'Barbell Squat', {repeat: '3×10', video})])
+    })
 })
 
 describe('checks before saving', () => {

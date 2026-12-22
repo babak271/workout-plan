@@ -1,8 +1,12 @@
 import {render, screen} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import {describe, expect, test} from 'vitest'
+import {beforeEach, describe, expect, test, vi} from 'vitest'
+import App from '../App'
+import {memoryStore, resetSession, setSession} from '../test/session'
 import type {Day, Exercise, PlanContent} from '../types/plan'
 import {PlanView} from './PlanPage'
+
+vi.mock('../firebase/session', () => import('../test/session'))
 
 const exercise = (over: Partial<Exercise> = {}): Exercise =>
     ({id: 'e1', name: 'Squat', repeat: '3×10', libraryId: null, video: null, ...over})
@@ -34,6 +38,14 @@ describe('PlanView', () => {
     test('counts one day in the singular', () => {
         render(<PlanView content={plan(day('Day1'))}/>)
         expect(screen.getByText('1 day / week')).toBeTruthy()
+    })
+
+    test('more than 7 days are not days of a week', () => {
+        const days = (count: number) => Array.from({length: count}, (_, i) => day(`Day${i}`))
+        const {rerender} = render(<PlanView content={plan(...days(7))}/>)
+        expect(screen.getByText('7 days / week')).toBeTruthy()
+        rerender(<PlanView content={plan(...days(14))}/>)
+        expect(screen.getByText('14 days')).toBeTruthy()
     })
 
     test('falls back to the first day when the selected one disappears', async () => {
@@ -116,5 +128,31 @@ describe('PlanView', () => {
         const video = 'https://example.com/embed/AQjvdYAM7Q8'
         const {container} = render(<PlanView content={plan(day('Day1', [exercise({video})]))}/>)
         expect(container.querySelector('iframe')).toBeNull()
+    })
+})
+
+describe('the name of a saved plan', () => {
+    beforeEach(() => {
+        resetSession()
+        localStorage.clear()
+    })
+    const open = (days: Day[], hash: string) => {
+        setSession('signedIn', memoryStore([{...plan(...days), id: 'a', name: 'برنامه من', shareId: null}]))
+        history.replaceState(null, '', hash)
+        render(<App/>)
+    }
+
+    test.each(['#/plan/a', '#/'])('is above the day, which stays the heading, at %s', async (hash) => {
+        localStorage.setItem('lastPlanId', 'a')
+        open([day('Day1')], hash)
+        const name = await screen.findByText('برنامه من')
+        expect(name.getAttribute('dir')).toBe('auto')
+        expect(name.nextElementSibling).toBe(screen.getByRole('heading', {level: 1}))
+        expect(heading()).toBe('Day1')
+    })
+
+    test('is there without days too', async () => {
+        open([], '#/plan/a')
+        expect(await screen.findByText('برنامه من')).toBeTruthy()
     })
 })

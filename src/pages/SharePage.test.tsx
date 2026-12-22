@@ -11,7 +11,7 @@ vi.mock('../firebase/session', () => import('../test/session'))
 
 const video = 'https://www.youtube.com/embed/AQjvdYAM7Q8'
 const shared: PlanContent = {
-    name: 'Summer plan', description: '',
+    name: 'Summer plan', description: 'Three days at home',
     days: [{
         id: 'd1', name: 'Legs', info: '',
         movements: [{id: 'm1', exercises: [{id: 'e1', name: 'Squat', repeat: '3×10', libraryId: null, video}]}],
@@ -47,6 +47,8 @@ describe('a shared plan', () => {
         const title = screen.getByRole('heading', {level: 1}) // the only one
         expect(title.textContent).toBe('Summer plan')
         expect(title.getAttribute('dir')).toBe('auto')
+        expect(title.nextElementSibling?.textContent).toBe('Three days at home')
+        expect(title.nextElementSibling?.getAttribute('dir')).toBe('auto')
         expect(screen.getByRole('heading', {name: 'Legs', level: 2})).toBeTruthy()
         expect(screen.getByTitle('Squat video').getAttribute('src')).toBe(video)
         expect(saveButton().disabled).toBe(false)

@@ -1,5 +1,5 @@
 import {useEffect, useId, useMemo, useRef, useState} from 'react'
-import {errorMessage, ServiceError} from '../firebase/errors.ts'
+import {errorCode, errorMessage, ServiceError} from '../firebase/errors.ts'
 import {useSession} from '../firebase/session.tsx'
 import type {PlanStore} from '../firebase/store.ts'
 import {useAttempt} from '../firebase/useAttempt.ts'
@@ -31,6 +31,10 @@ const shareLink = (shareId: string) =>
 
 const timedOut = (error: unknown) => error instanceof ServiceError && error.kind === 'unreachable'
 
+/** Firestore answered, and changed nothing. */
+const refused = (error: unknown) =>
+    error instanceof ServiceError && (error.kind === 'quota' || errorCode(error.cause) === 'permission-denied')
+
 /** The sheet was closed, or is already open. */
 const NOT_ERRORS = ['AbortError', 'InvalidStateError']
 
@@ -44,7 +48,7 @@ interface SharingProps {
 function Sharing({plan, store, stopping, setStopping}: SharingProps) {
     const {busy, message, run} = useAttempt()
     const [shareId, setShareId] = useState(plan.shareId)
-    // a request timed out, and may have gone through all the same
+    // a request failed, and may have gone through all the same
     const [uncertain, setUncertain] = useState(false)
     const [notice, setNotice] = useState('')
     const content = useRef<HTMLDivElement>(null)
@@ -87,7 +91,7 @@ function Sharing({plan, store, stopping, setStopping}: SharingProps) {
                 setUncertain(false)
                 setNotice('The link no longer works.')
             } catch (error) {
-                const unsure = uncertain || timedOut(error)
+                const unsure = uncertain || !refused(error)
                 setUncertain(unsure)
                 setNotice(unsure ? 'The link may still work.' : 'The link still works.')
                 throw error
@@ -122,6 +126,7 @@ function Sharing({plan, store, stopping, setStopping}: SharingProps) {
     const canSend = 'share' in navigator
     return (
         <div ref={content} className="flex flex-col gap-3">
+            <p dir="auto" className="text-base text-gray-900">{plan.name}</p>
             <p className="text-sm text-gray-800">
                 {link
                     ? 'People with the link see the plan as it was when you last shared it. To share later edits, tap Update shared version.'
@@ -149,14 +154,16 @@ function Sharing({plan, store, stopping, setStopping}: SharingProps) {
                 </>
             )}
             {message && <ErrorText>{message}</ErrorText>}
-            {/* always there, or screen readers miss what appears in it */}
-            <p role="status" className="text-sm text-gray-800 empty:hidden">{notice}</p>
-            <div className="flex flex-wrap gap-2">
-                {/* the key makes it another button, so that the focus goes to the new link */}
-                <Button key={link ? 'update' : 'create'} primary={!link} disabled={busy} className="grow" onClick={share}>
-                    {link ? 'Update shared version' : message ? 'Try again' : 'Create link'}
-                </Button>
-                {(link || uncertain) && <Button disabled={busy} className="grow" onClick={stop}>Stop sharing</Button>}
+            <div>
+                {/* always there, or screen readers miss what appears in it; in here it leaves no gap while empty */}
+                <p role="status" className="text-sm text-gray-800 not-empty:pb-3">{notice}</p>
+                <div className="flex flex-wrap gap-2">
+                    {/* the key makes it another button, so that the focus goes to the new link */}
+                    <Button key={link ? 'update' : 'create'} primary={!link} disabled={busy} className="grow" onClick={share}>
+                        {link ? 'Update shared version' : message ? 'Try again' : 'Create link'}
+                    </Button>
+                    {(link || uncertain) && <Button disabled={busy} className="grow" onClick={stop}>Stop sharing</Button>}
+                </div>
             </div>
         </div>
     )

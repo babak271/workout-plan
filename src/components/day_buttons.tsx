@@ -17,7 +17,7 @@ export default function DayButtons({days, currentDayId, onSelect}: DayButtonsPro
                     dir="auto"
                     aria-pressed={day.id === currentDayId}
                     className={classNames(
-                        'grow shrink-0 basis-20 truncate rounded-xl px-2 py-2 text-sm border border-b border-slate-200',
+                        'min-h-11 grow shrink-0 basis-20 truncate rounded-xl px-2 py-2 text-sm border border-b border-slate-200',
                         day.id === currentDayId ? 'bg-pink-600 text-white' : 'bg-white text-black-800',
                     )}
                     onClick={() => onSelect(day.id)}

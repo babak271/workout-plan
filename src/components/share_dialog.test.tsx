@@ -91,6 +91,11 @@ test('creates the link only when asked, and then shows it', async () => {
     expect(buttons()).toEqual(['Close', 'Copy', 'Update shared version', 'Stop sharing'])
 })
 
+test('names the plan', async () => {
+    await openDialog(memoryStore([{...plan(), name: 'برنامه من'}]))
+    expect(dialog().getByText('برنامه من').getAttribute('dir')).toBe('auto')
+})
+
 test('two quick taps create the link once', async () => {
     const store = await openDialog()
     let finish = () => {}
@@ -224,6 +229,15 @@ describe('Stop sharing', () => {
         expect(dialog().getByRole('alert').textContent).toMatch(/free limit/)
         expect(status()).toBe('The link still works.')
         expect(button('Stop sharing').disabled).toBe(false)
+    })
+
+    test.each([
+        ['no permission', new ServiceError('unknown', {code: 'permission-denied'}), 'The link still works.'],
+        ['an unclear failure, which may have come after it worked', new ServiceError('unknown'), 'The link may still work.'],
+    ])('after %s', async (_, error, text) => {
+        const fail = await stopPending()
+        await fail(error)
+        expect(status()).toBe(text)
     })
 
     test('does not claim that after an earlier attempt that timed out, which may have worked', async () => {

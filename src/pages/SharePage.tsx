@@ -46,6 +46,7 @@ function SharedPlan({content}: { content: PlanContent }) {
     return (
         <>
             <PageTitle>{content.name.trim() || 'Shared plan'}</PageTitle>
+            <p dir="auto" className="px-4 pt-1 text-center text-sm break-words text-gray-600 empty:hidden">{content.description}</p>
             <PlanView content={content} dayHeading="h2"/>
             <SaveBar content={content}/>
         </>

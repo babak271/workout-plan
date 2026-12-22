@@ -58,7 +58,7 @@ function SavedPlan({plan}: { plan: Plan }) {
     const [sharing, setSharing] = useState(false)
     return (
         <>
-            <PlanView content={plan} action={<Button onClick={() => setSharing(true)}>Share</Button>}/>
+            <PlanView content={plan} showName action={<Button onClick={() => setSharing(true)}>Share</Button>}/>
             {sharing && <ShareDialog planId={plan.id} onClose={() => setSharing(false)}/>}
         </>
     )
@@ -66,6 +66,8 @@ function SavedPlan({plan}: { plan: Plan }) {
 
 interface PlanViewProps {
     content: PlanContent
+    /** for a page that does not name the plan itself */
+    showName?: boolean
     /** a button for the whole plan */
     action?: ReactNode
     /** 'h2' on a page that has a main heading of its own */
@@ -73,7 +75,7 @@ interface PlanViewProps {
 }
 
 /** A plan to follow, one day at a time */
-export function PlanView({content, action, dayHeading}: PlanViewProps) {
+export function PlanView({content, showName = false, action, dayHeading}: PlanViewProps) {
     const [dayId, setDayId] = useState<string>()
     // the first day, also when the chosen one is gone
     const day = content.days.find((d) => d.id === dayId) ?? content.days[0]
@@ -82,13 +84,21 @@ export function PlanView({content, action, dayHeading}: PlanViewProps) {
         <div className="bg-slate-50">
             {day ? (
                 <>
-                    <Title name={day.name} Heading={dayHeading} info={day.info} dayCount={content.days.length} action={action}/>
+                    <Title
+                        planName={showName ? content.name : undefined}
+                        name={day.name}
+                        Heading={dayHeading}
+                        info={day.info}
+                        dayCount={content.days.length}
+                        action={action}
+                    />
                     <DayButtons days={content.days} currentDayId={day.id} onSelect={setDayId}/>
                     <ListItems movements={day.movements}/>
                 </>
             ) : (
                 <>
                     <div className="flex justify-end px-2 pt-4 empty:hidden">{action}</div>
+                    {showName && <p dir="auto" className="px-2 text-center text-sm break-words text-gray-600">{content.name}</p>}
                     <p className="py-8 text-center text-sm text-gray-600">This plan has no days yet</p>
                 </>
             )}
