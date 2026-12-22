@@ -1,0 +1,162 @@
+// The lite version: the full one queues writes while offline, so a save that "failed" could go through later.
+import {
+    collection,
+    doc,
+    type DocumentReference,
+    type DocumentSnapshot,
+    type Firestore,
+    getDoc,
+    getDocs,
+    query,
+    runTransaction,
+    serverTimestamp,
+    type Timestamp,
+    type Transaction,
+    where,
+} from 'firebase/firestore/lite'
+import {newId, parseContent} from '../lib/plan'
+import type {Plan, PlanContent} from '../types/plan'
+import {errorCode, ServiceError, toServiceError, withTimeout} from './errors'
+
+/** Every method throws only ServiceError. */
+export interface PlanStore {
+    /** newest change first */
+    list(): Promise<Plan[]>
+    get(id: string): Promise<Plan | null>
+    /** Creates or updates. Keeps the share ID and the creation time. */
+    save(id: string, content: PlanContent): Promise<void>
+    /** Deletes the plan and its share. */
+    remove(plan: Plan): Promise<void>
+    /** Puts `plan` as it is now behind its link, creating the link if there is none. Returns the share ID. */
+    share(plan: Plan): Promise<string>
+    unshare(plan: Plan): Promise<void>
+    /** Works signed out. */
+    getShare(shareId: string): Promise<PlanContent | null>
+}
+
+/** What Firestore says when another write came between a transaction's read and its own write */
+const CONFLICTS: unknown[] = ['aborted', 'failed-precondition', 'already-exists']
+const MAX_ATTEMPTS = 5
+
+/** The fields a plan and its share have in common; the rules refuse any others. */
+const contentFields = ({name, description, days}: PlanContent) => ({name, description, days})
+
+/** null if the document is not a readable plan */
+function toPlan(snapshot: DocumentSnapshot): Plan | null {
+    const content = parseContent(snapshot.data())
+    const shareId: unknown = snapshot.get('shareId')
+    return content && {...content, id: snapshot.id, shareId: typeof shareId === 'string' ? shareId : null}
+}
+
+function valid<T>(parsed: T | null): T {
+    if (parsed === null) throw new ServiceError('invalid')
+    return parsed
+}
+
+/** The plans of the user `uid`. Signed out (null), only getShare works. */
+export function createPlanStore(db: Firestore, uid: string | null): PlanStore {
+    const planRef = (id: string) => doc(db, 'plans', id)
+    const shareRef = (shareId: string) => doc(db, 'shares', shareId)
+
+    async function read<T>(request: () => Promise<T>): Promise<T> {
+        try {
+            return await withTimeout(request)
+        } catch (error) {
+            throw toServiceError(error)
+        }
+    }
+
+    /**
+     * Reads the stored plan, then does all of `write` or none of it, and only if the plan has not
+     * changed in between. An attempt that timed out can therefore not undo a later one.
+     */
+    async function change<T>(
+        id: string,
+        write: (transaction: Transaction, stored: DocumentSnapshot, ref: DocumentReference) => T,
+    ): Promise<T> {
+        for (let attempt = 1; ; attempt++) {
+            try {
+                return await withTimeout((signal) => runTransaction(db, async (transaction) => {
+                    const ref = planRef(id)
+                    const stored = await transaction.get(ref)
+                    signal.throwIfAborted()
+                    return write(transaction, stored, ref)
+                }, {maxAttempts: 1})) // Firestore's own retries take seconds and would outlive the timeout
+            } catch (error) {
+                if (attempt === MAX_ATTEMPTS || !CONFLICTS.includes(errorCode(error))) throw toServiceError(error)
+            }
+        }
+    }
+
+    function requireUser() {
+        if (uid === null) throw new ServiceError('unknown', 'signed out')
+    }
+
+    return {
+        async list() {
+            requireUser()
+            const mine = query(collection(db, 'plans'), where('ownerUid', '==', uid))
+            const {docs} = await read(() => getDocs(mine))
+            // sorted here, because Firestore would need an index created by hand
+            const changed = (snapshot: DocumentSnapshot) => (snapshot.get('updatedAt') as Timestamp).toMillis()
+            return docs
+                .sort((a, b) => changed(b) - changed(a))
+                .map(toPlan)
+                .filter((plan) => plan !== null)
+        },
+
+        async get(id) {
+            requireUser()
+            const snapshot = await read(() => getDoc(planRef(id)))
+            return snapshot.exists() ? valid(toPlan(snapshot)) : null
+        },
+
+        async save(id, content) {
+            requireUser()
+            await change(id, (transaction, stored, ref) => {
+                const fields = {...contentFields(content), updatedAt: serverTimestamp()}
+                if (stored.exists()) transaction.update(ref, fields)
+                else transaction.set(ref, {...fields, ownerUid: uid, shareId: null, createdAt: serverTimestamp()})
+            })
+        },
+
+        // In the next three the share ID comes from the stored plan: `plan` may be out of date.
+
+        async remove(plan) {
+            requireUser()
+            await change(plan.id, (transaction, stored, ref) => {
+                const shareId = stored.get('shareId')
+                if (shareId) transaction.delete(shareRef(shareId))
+                transaction.delete(ref)
+            })
+        },
+
+        async share(plan) {
+            requireUser()
+            return change(plan.id, (transaction, stored, ref) => {
+                const shareId: string = stored.get('shareId') ?? newId()
+                // fails if the plan has been deleted, and then the share is not written either
+                transaction.update(ref, {shareId, updatedAt: serverTimestamp()})
+                transaction.set(shareRef(shareId), {
+                    ...contentFields(plan), ownerUid: uid, planId: plan.id, sharedAt: serverTimestamp(),
+                })
+                return shareId
+            })
+        },
+
+        async unshare(plan) {
+            requireUser()
+            await change(plan.id, (transaction, stored, ref) => {
+                const shareId = stored.get('shareId')
+                if (!shareId) return
+                transaction.delete(shareRef(shareId))
+                transaction.update(ref, {shareId: null, updatedAt: serverTimestamp()})
+            })
+        },
+
+        async getShare(shareId) {
+            const snapshot = await read(() => getDoc(shareRef(shareId)))
+            return snapshot.exists() ? valid(parseContent(snapshot.data())) : null
+        },
+    }
+}

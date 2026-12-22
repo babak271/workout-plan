@@ -1,21 +1,56 @@
-import HomeIcon from '../assets/home.svg?react';
+import type {ComponentType, SVGProps} from 'react'
 import EditIcon from '../assets/edit.svg?react'
+import HomeIcon from '../assets/home.svg?react'
+import PlansIcon from '../assets/bar.svg?react'
+import type {Route} from '../lib/route.ts'
+import {useRoute} from '../lib/useRoute.ts'
 
-export default function Footer() { 
-  return (
-    <>
-      <div className="sticky -bottom-20 w-full pb-30 z-40 bg-white pointer-events-none"></div>
-      <footer className="flex justify-between items-center z-50 py-3 bg-white shadow-lg rounded fixed bottom-0 left-0 w-full h-16">
-        <div className="flex flex-col mx-8 items-center">
-          <HomeIcon className="w-6 fill-(--color-primary)" />
-          <p className="text-xs">Home</p>
-        </div>
-        <div className="flex flex-col mx-8 items-center">
-          <EditIcon className="w-6 fill-(--color-secondary)" />
-          <p className="text-xs">Edit</p>
-        </div>
-      </footer>
-    </>
-  )
+/** The plan on screen, which the Edit button opens */
+function currentPlanId(route: Route): string | null {
+    if (route.page === 'home') return 'starter'
+    return route.page === 'plan' || route.page === 'edit' ? route.id : null
 }
 
+export default function Footer() {
+    const {route, go} = useRoute()
+    const planId = currentPlanId(route)
+
+    return (
+        <>
+            <div className="sticky -bottom-20 w-full pb-30 z-40 bg-white pointer-events-none"></div>
+            <footer className="flex justify-between items-center z-50 bg-white shadow-lg rounded fixed bottom-0 left-0 w-full h-16">
+                <FooterButton label="Home" Icon={HomeIcon} current={route.page === 'home'} onClick={() => go({page: 'home'})}/>
+                <FooterButton label="My plans" Icon={PlansIcon} current={route.page === 'plans'} onClick={() => go({page: 'plans'})}/>
+                <FooterButton
+                    label="Edit"
+                    Icon={EditIcon}
+                    current={route.page === 'edit'}
+                    onClick={planId === null ? undefined : () => go({page: 'edit', id: planId})}
+                />
+            </footer>
+        </>
+    )
+}
+
+interface FooterButtonProps {
+    label: string
+    Icon: ComponentType<SVGProps<SVGSVGElement>>
+    current: boolean
+    /** disabled without it */
+    onClick?: () => void
+}
+
+function FooterButton({label, Icon, current, onClick}: FooterButtonProps) {
+    return (
+        <button
+            type="button"
+            aria-current={current ? 'page' : undefined}
+            disabled={!onClick}
+            className="flex h-full min-w-22 cursor-pointer flex-col items-center justify-center disabled:cursor-default disabled:opacity-50"
+            onClick={onClick}
+        >
+            <Icon className={`h-6 w-6 ${current ? 'fill-(--color-primary)' : 'fill-(--color-secondary)'}`}/>
+            <span className="text-xs">{label}</span>
+        </button>
+    )
+}

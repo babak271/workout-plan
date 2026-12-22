@@ -1,0 +1,306 @@
+import type {RulesTestEnvironment} from '@firebase/rules-unit-testing'
+import {deleteApp, type FirebaseApp, initializeApp} from 'firebase/app'
+import {
+    connectFirestoreEmulator,
+    deleteDoc,
+    doc,
+    type Firestore,
+    getDoc,
+    getFirestore,
+    serverTimestamp,
+    setDoc,
+    setLogLevel,
+} from 'firebase/firestore/lite'
+import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest'
+import {createPlanStore, type PlanStore} from '../../src/firebase/store'
+import type {Plan, PlanContent} from '../../src/types/plan'
+import {HOST, PORT, PROJECT, startEnvironment} from './environment'
+
+let env: RulesTestEnvironment
+const apps: FirebaseApp[] = []
+
+/** the store uses firestore/lite, which rules-unit-testing does not offer */
+function connect(uid: string | null, port = PORT): { db: Firestore, store: PlanStore } {
+    const app = initializeApp({projectId: PROJECT}, `${uid}-${port}`)
+    apps.push(app)
+    const db = getFirestore(app)
+    connectFirestoreEmulator(db, HOST, port, uid ? {mockUserToken: {sub: uid}} : {})
+    return {db, store: createPlanStore(db, uid)}
+}
+
+let db: Firestore
+let alice: PlanStore
+let bob: PlanStore
+let visitor: PlanStore
+
+const content = (name: string): PlanContent => ({
+    name,
+    description: 'Three days',
+    days: [{
+        id: 'd1',
+        name: 'Day 1',
+        info: '',
+        movements: [{id: 'm1', exercises: [{id: 'e1', name: 'Squat', repeat: '3×10', libraryId: '0122', video: null}]}],
+    }],
+})
+
+/** saves a plan and returns it as a page would hold it */
+async function saved(id: string, name = id): Promise<Plan> {
+    await alice.save(id, content(name))
+    return (await alice.get(id))!
+}
+
+const stored = async (path: string) => (await getDoc(doc(db, path))).data()
+
+/** passes the rules, but its only day is not a day */
+const broken = {name: 'Broken', description: '', days: [{id: 5}]}
+
+beforeAll(async () => {
+    setLogLevel('silent')
+    env = await startEnvironment()
+    ;({db, store: alice} = connect('alice'))
+    bob = connect('bob').store
+    visitor = connect(null).store
+})
+
+beforeEach(() => env.clearFirestore())
+
+afterEach(() => {
+    vi.useRealTimers()
+    vi.unstubAllGlobals()
+})
+
+afterAll(async () => {
+    await env?.cleanup()
+    await Promise.all(apps.map(deleteApp))
+})
+
+describe('save', () => {
+    it('creates a plan that reads back the same', async () => {
+        await alice.save('a', content('Legs'))
+        expect(await alice.get('a')).toEqual({...content('Legs'), id: 'a', shareId: null})
+    })
+
+    it('twice with one ID leaves one plan', async () => {
+        await alice.save('a', content('First'))
+        const {createdAt} = (await stored('plans/a'))!
+        await alice.save('a', content('Second'))
+        expect((await alice.list()).map((plan) => plan.name)).toEqual(['Second'])
+        expect((await stored('plans/a'))!.createdAt).toEqual(createdAt)
+    })
+
+    it('twice at the same time leaves one plan', async () => {
+        await Promise.all([alice.save('a', content('One')), alice.save('a', content('Two'))])
+        expect(await alice.list()).toHaveLength(1)
+    })
+
+    it('after sharing keeps the share ID', async () => {
+        const shareId = await alice.share(await saved('a'))
+        await alice.save('a', content('Edited'))
+        expect(await alice.get('a')).toMatchObject({name: 'Edited', shareId})
+    })
+
+    it('stores only what a plan has', async () => {
+        const plan = await saved('a')
+        await alice.save('a', plan) // a Plan is also a PlanContent, with an ID and a share ID
+        expect(Object.keys((await stored('plans/a'))!).sort())
+            .toEqual(['createdAt', 'days', 'description', 'name', 'ownerUid', 'shareId', 'updatedAt'])
+    })
+})
+
+describe('a save that timed out', () => {
+    /** holds back the first request to `method`, so that it reaches Firestore only when released */
+    function hold(method: string) {
+        const send = fetch
+        let release = () => {}
+        const released = new Promise<void>((resolve) => { release = resolve })
+        let answered = Promise.resolve()
+        let held = false
+        vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+            if (held || !String(args[0]).endsWith(`:${method}`)) return send(...args)
+            held = true
+            const answer = released.then(() => send(...args))
+            answered = answer.then(() => {})
+            return answer
+        })
+        return {
+            isHeld: () => held,
+            async arrive() {
+                release()
+                await answered
+                await new Promise((resolve) => setTimeout(resolve, 200)) // time for a request that should not follow
+            },
+        }
+    }
+
+    it.each([
+        ['a new plan', 'batchGet', false],
+        ['a new plan', 'commit', false],
+        ['an existing plan', 'batchGet', true],
+        ['an existing plan', 'commit', true],
+    ])('for %s, stuck at %s, does not replace the one after it', async (_, method, exists) => {
+        if (exists) await saved('a')
+        const request = hold(method)
+        vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+        const failed = expect(alice.save('a', content('Stuck'))).rejects.toMatchObject({kind: 'unreachable'})
+        await vi.waitFor(() => expect(request.isHeld()).toBe(true))
+        await vi.advanceTimersByTimeAsync(10_000)
+        await failed
+        vi.useRealTimers()
+
+        await alice.save('a', content('Retried'))
+        await request.arrive()
+
+        expect((await alice.list()).map((plan) => plan.name)).toEqual(['Retried'])
+    })
+
+    it('but went through can be repeated', async () => {
+        const send = fetch
+        vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+            const answer = await send(...args)
+            if (String(args[0]).endsWith(':commit')) throw new TypeError('Failed to fetch') // the answer got lost
+            return answer
+        })
+        await expect(alice.save('a', content('Legs'))).rejects.toMatchObject({kind: 'unreachable'})
+        vi.unstubAllGlobals()
+
+        await alice.save('a', content('Legs'))
+        expect(await alice.list()).toHaveLength(1)
+    })
+})
+
+describe('list', () => {
+    it('has the person’s own plans, the last changed first', async () => {
+        await saved('b')
+        await saved('a')
+        await bob.save('c', content('Bob’s'))
+        await saved('b')
+        expect((await alice.list()).map((plan) => plan.id)).toEqual(['b', 'a']) // not the order of the IDs
+    })
+
+    it('skips a broken plan', async () => {
+        await saved('a')
+        await setDoc(doc(db, 'plans/bad'), {
+            ...broken, ownerUid: 'alice', shareId: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
+        })
+        expect((await alice.list()).map((plan) => plan.id)).toEqual(['a'])
+        await expect(alice.get('bad')).rejects.toMatchObject({kind: 'invalid'})
+    })
+})
+
+it('get returns null for a plan that does not exist', async () => {
+    expect(await alice.get('gone')).toBeNull()
+})
+
+describe('share', () => {
+    it('shows the plan as it was when last shared, under one link', async () => {
+        const plan = await saved('a', 'Before')
+        const shareId = await alice.share(plan)
+        expect(await visitor.getShare(shareId)).toEqual(content('Before'))
+
+        await alice.save('a', content('After'))
+        expect(await visitor.getShare(shareId)).toEqual(content('Before'))
+
+        expect(await alice.share((await alice.get('a'))!)).toBe(shareId)
+        expect(await visitor.getShare(shareId)).toEqual(content('After'))
+    })
+
+    it('reuses the link when the caller’s plan is out of date', async () => {
+        const before = await saved('a')
+        const shareId = await alice.share(before)
+        expect(before.shareId).toBeNull()
+        expect(await alice.share(before)).toBe(shareId)
+    })
+
+    it('twice at the same time gives one link', async () => {
+        const plan = await saved('a')
+        const [one, two] = await Promise.all([alice.share(plan), alice.share(plan)])
+        expect(one).toBe(two)
+    })
+
+    it('counts as a change to the plan', async () => {
+        const plan = await saved('b')
+        await saved('a')
+        await alice.share(plan)
+        expect((await alice.list()).map((p) => p.id)).toEqual(['b', 'a'])
+    })
+
+    it('fails for a plan that was deleted, without leaving a share', async () => {
+        const plan = await saved('a')
+        const shareId = await alice.share(plan)
+        await alice.remove(plan)
+        await expect(alice.share({...plan, shareId})).rejects.toMatchObject({kind: 'unknown'})
+        expect(await visitor.getShare(shareId)).toBeNull()
+    })
+})
+
+describe.each(['unshare', 'remove'] as const)('%s', (action) => {
+    let plan: Plan
+    let shareId: string
+    beforeEach(async () => {
+        plan = await saved('a')
+        shareId = await alice.share(plan)
+    })
+    const gone = async () => {
+        expect(await visitor.getShare(shareId)).toBeNull()
+        expect(await alice.get('a')).toEqual(action === 'remove' ? null : plan)
+    }
+
+    it('turns the link off', async () => {
+        await alice[action]((await alice.get('a'))!)
+        await gone()
+    })
+
+    it('turns the link off when the caller’s plan is out of date', async () => {
+        expect(plan.shareId).toBeNull()
+        await alice[action](plan)
+        await gone()
+    })
+
+    it('works when the share is already gone, and a second time', async () => {
+        await deleteDoc(doc(db, 'shares', shareId))
+        await alice[action]({...plan, shareId})
+        await alice[action]({...plan, shareId})
+        await gone()
+    })
+})
+
+it('sharing after unsharing makes a new link', async () => {
+    const plan = await saved('a')
+    const old = await alice.share(plan)
+    await alice.unshare(plan)
+    const fresh = await alice.share(plan)
+    expect(fresh).not.toBe(old)
+    expect(await visitor.getShare(old)).toBeNull()
+})
+
+it('a malformed share throws invalid', async () => {
+    await setDoc(doc(db, 'shares/bad'), {...broken, ownerUid: 'alice', planId: 'a', sharedAt: serverTimestamp()})
+    await expect(visitor.getShare('bad')).rejects.toMatchObject({kind: 'invalid'})
+})
+
+it('everything but getShare needs a user', async () => {
+    const plan = {...content('Legs'), id: 'a', shareId: null}
+    const calls = [
+        visitor.list(), visitor.get('a'), visitor.save('a', plan),
+        visitor.remove(plan), visitor.share(plan), visitor.unshare(plan),
+    ]
+    for (const call of calls) await expect(call).rejects.toMatchObject({name: 'ServiceError', kind: 'unknown'})
+})
+
+it('no connection gives unreachable', async () => {
+    const {store} = connect('alice', 1) // nothing listens on port 1
+    await expect(store.list()).rejects.toMatchObject({kind: 'unreachable'})
+    await expect(store.save('a', content('Legs'))).rejects.toMatchObject({kind: 'unreachable'})
+    await expect(store.getShare('x')).rejects.toMatchObject({kind: 'unreachable'})
+})
+
+it.each([
+    ['a used-up quota gives quota', 'quota', () => Response.json({error: {message: 'Quota exceeded.'}}, {status: 429})],
+    // what a network that blocks Google may answer
+    ['a web page instead of an answer gives unreachable', 'unreachable', () => new Response('<html>', {status: 403})],
+])('%s', async (_, kind, answer) => {
+    vi.stubGlobal('fetch', async () => answer())
+    await expect(alice.list()).rejects.toMatchObject({kind})
+    await expect(alice.save('a', content('Legs'))).rejects.toMatchObject({kind})
+})

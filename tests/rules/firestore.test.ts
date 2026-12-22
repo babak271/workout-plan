@@ -1,9 +1,7 @@
-import {readFileSync} from 'node:fs'
 import {afterAll, beforeAll, beforeEach, describe, expect, it} from 'vitest'
 import {
     assertFails,
     assertSucceeds,
-    initializeTestEnvironment,
     type RulesTestEnvironment,
 } from '@firebase/rules-unit-testing'
 import {
@@ -24,6 +22,7 @@ import {
     writeBatch,
 } from 'firebase/firestore'
 import {LIMITS} from '../../src/lib/plan'
+import {startEnvironment} from './environment'
 
 type Data = Record<string, unknown>
 
@@ -63,15 +62,7 @@ const seed = () => env.withSecurityRulesDisabled(async (context) => {
 
 beforeAll(async () => {
     setLogLevel('silent') // every expected denial would be logged otherwise
-    env = await initializeTestEnvironment({
-        projectId: 'demo-workout',
-        // read from disk, so that the tests never run against rules the container has not picked up
-        firestore: {
-            host: '127.0.0.1',
-            port: 8080,
-            rules: readFileSync(new URL('../../firestore.rules', import.meta.url), 'utf8'),
-        },
-    })
+    env = await startEnvironment()
     const as = (uid: string) => env.authenticatedContext(uid).firestore() as unknown as Firestore
     alice = as('alice')
     bob = as('bob')
