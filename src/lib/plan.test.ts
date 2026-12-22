@@ -1,4 +1,4 @@
-import {describe, expect, test} from 'vitest'
+import {describe, expect, test, vi} from 'vitest'
 import type {Exercise, PlanContent} from '../types/plan'
 import {copyContent, emptyPlan, LIMITS, move, newId, parseContent} from './plan'
 
@@ -27,6 +27,20 @@ const withoutIds = (value: unknown) =>
 
 const ids = (c: PlanContent) => c.days.flatMap((d) =>
     [d.id, ...d.movements.flatMap((m) => [m.id, ...m.exercises.map((e) => e.id)])])
+
+test('newId makes distinct v4 UUIDs without crypto.randomUUID', () => {
+    // browsers only offer randomUUID on https and localhost
+    vi.stubGlobal('crypto', {getRandomValues: crypto.getRandomValues.bind(crypto)})
+    try {
+        const made = Array.from({length: 100}, newId)
+        for (const id of made) {
+            expect(id).toMatch(/^[\da-f]{8}-[\da-f]{4}-4[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/)
+        }
+        expect(new Set(made).size).toBe(made.length)
+    } finally {
+        vi.unstubAllGlobals()
+    }
+})
 
 test('emptyPlan is "My plan" with one empty day', () => {
     expect(withoutIds(emptyPlan())).toEqual({

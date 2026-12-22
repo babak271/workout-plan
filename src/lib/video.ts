@@ -8,7 +8,7 @@ const aparatEmbed = (hash: string) => `https://www.aparat.com/video/video/embed/
 
 /** Exactly what youtubeEmbed and aparatEmbed produce: nothing else goes in an iframe. */
 const EMBEDS = [
-    /^https:\/\/www\.youtube\.com\/embed\/[\w-]{11}$/,
+    /^https:\/\/www\.youtube\.com\/embed\/[\w-]{11}(\?start=\d+)?$/,
     /^https:\/\/www\.aparat\.com\/video\/video\/embed\/videohash\/[A-Za-z0-9]+\/vt\/frame$/,
 ]
 
@@ -16,15 +16,24 @@ export function isAllowedEmbed(url: string): boolean {
     return EMBEDS.some((pattern) => pattern.test(url))
 }
 
+/** `?start=85` for a link that starts at a given second (`start=85`, `t=85` or `t=85s`), else nothing */
+function startQuery(params: URLSearchParams): string {
+    for (const name of ['start', 't']) {
+        const seconds = /^(\d+)s?$/.exec(params.get(name) ?? '')?.[1]
+        if (seconds) return `?start=${seconds}`
+    }
+    return ''
+}
+
 function toEmbed({protocol, hostname, pathname, searchParams}: URL): string | null {
     if (protocol !== 'https:' && protocol !== 'http:') return null
 
-    if (hostname === 'youtu.be') return youtubeEmbed(pathname.slice(1))
+    if (hostname === 'youtu.be') return youtubeEmbed(pathname.slice(1)) + startQuery(searchParams)
     if (YOUTUBE_HOSTS.includes(hostname)) {
         const id = pathname === '/watch'
             ? searchParams.get('v')
             : /^\/(?:shorts|embed)\/([^/]+)$/.exec(pathname)?.[1]
-        return id ? youtubeEmbed(id) : null
+        return id ? youtubeEmbed(id) + startQuery(searchParams) : null
     }
     if (APARAT_HOSTS.includes(hostname)) {
         const hash = /^\/(?:v|video\/video\/embed\/videohash)\/([^/]+)/.exec(pathname)?.[1]
@@ -42,9 +51,10 @@ function parseUrl(text: string): URL | null {
     }
 }
 
-/** Turns a pasted page link into our embed URL. Start times and other options are dropped. */
+/** Turns a pasted page link into our embed URL. Only a YouTube start time is kept from its options. */
 export function parseVideoLink(input: string): VideoResult {
-    const text = input.trim()
+    // links copied out of HTML, like YouTube's embed code, write "&" as "&amp;"
+    const text = input.trim().replace(/&amp;/g, '&')
     // people often paste links without "https://"
     const withScheme = /^[a-z][a-z\d+.-]*:/i.test(text) ? text : `https://${text}`
     const url = parseUrl(withScheme)

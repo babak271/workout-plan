@@ -6,7 +6,17 @@ const AP = 'https://www.aparat.com/video/video/embed/videohash/b25kv00/vt/frame'
 
 describe('parseVideoLink', () => {
     test.each([
-        ['https://www.youtube.com/watch?v=AQjvdYAM7Q8&t=5', YT],
+        ['https://www.youtube.com/watch?v=AQjvdYAM7Q8', YT],
+        ['https://www.youtube.com/watch?v=AQjvdYAM7Q8&t=5s', `${YT}?start=5`],
+        ['https://youtu.be/AQjvdYAM7Q8?t=85', `${YT}?start=85`],
+        ['https://youtube.com/shorts/AQjvdYAM7Q8?start=85', `${YT}?start=85`],
+        ['https://www.youtube.com/embed/AQjvdYAM7Q8?si=x&start=85', `${YT}?start=85`],
+        // as written in the starter plan, and in copied embed code
+        ['https://www.youtube.com/embed/AQjvdYAM7Q8?si=x&amp;start=85', `${YT}?start=85`],
+        [`${YT}?start=85`, `${YT}?start=85`],
+        ['https://youtu.be/AQjvdYAM7Q8?t=abc', YT],
+        ['https://youtu.be/AQjvdYAM7Q8?t=1m30s', YT],
+        ['https://youtu.be/AQjvdYAM7Q8?start=-5', YT],
         ['https://youtu.be/AQjvdYAM7Q8?si=x', YT],
         ['https://youtube.com/shorts/AQjvdYAM7Q8', YT],
         ['https://m.youtube.com/watch?v=AQjvdYAM7Q8', YT],
@@ -35,11 +45,15 @@ describe('parseVideoLink', () => {
 })
 
 describe('isAllowedEmbed', () => {
-    test.each([YT, AP])('allows %s', (url) => expect(isAllowedEmbed(url)).toBe(true))
+    test.each([YT, `${YT}?start=85`, AP])('allows %s', (url) => expect(isAllowedEmbed(url)).toBe(true))
 
     test.each([
         'https://evil.com/embed/x',
         `${YT}?autoplay=1`,
+        `${YT}?start=85&autoplay=1`,
+        `${YT}?start=`,
+        `${YT}?start=85s`,
+        `${AP}?start=85`,
         `${AP}/../../evil`,
         `https://evil.com/?${YT}`,
         YT.replace('https:', 'http:'),
