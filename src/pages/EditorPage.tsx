@@ -6,7 +6,8 @@ import {useSession} from '../firebase/session.tsx'
 import {useCopyStarter} from '../firebase/useCopyStarter.ts'
 import {usePerUser} from '../firebase/usePerUser.ts'
 import {usePlan} from '../firebase/usePlan.ts'
-import {emptyPlan, newId} from '../lib/plan.ts'
+import {emptyPlan, fingerprint, newId} from '../lib/plan.ts'
+import {findDraft, type StoredDraft} from '../lib/stored_draft.ts'
 import type {PlanContent} from '../types/plan.ts'
 
 /** `id` is a plan's ID, 'starter', or 'new' for a plan that is not stored yet. */
@@ -21,14 +22,18 @@ function Editor({id, title}: { id: string, title: string }) {
     // the ID is made here, not on Save, so that saving again after a failure cannot give two plans
     const newPlan = usePerUser(() => ({id: newId(), content: emptyPlan()}))
     // once open it stays, also when the person is signed out, so that no edits are lost
-    const [opened, setOpened] = useState<{ id: string, content: PlanContent, ownerUid: string }>()
+    const [opened, setOpened] = useState<StoredDraft & { ownerUid: string, restored: boolean }>()
     const close = useCallback(() => setOpened(undefined), [])
 
-    if (opened) return <PlanEditor key={opened.id} {...opened} title={title} onClose={close}/>
+    if (opened) return <PlanEditor key={opened.id} {...opened} onClose={close}/>
 
     if (uid !== null) {
-        if (id === 'new') setOpened({...newPlan, ownerUid: uid})
-        else if (load.state === 'done' && load.value) setOpened({id, content: load.value, ownerUid: uid})
+        const open = (planId: string, content: PlanContent) =>
+            setOpened({page: id, id: planId, content, known: [fingerprint(content)], ownerUid: uid, restored: false})
+        const draft = findDraft(uid, id)
+        if (draft) setOpened({...draft, ownerUid: uid, restored: true})
+        else if (id === 'new') open(newPlan.id, newPlan.content)
+        else if (load.state === 'done' && load.value) open(id, load.value)
     }
     return <PlanNotice title={title} load={load}/>
 }

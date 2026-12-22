@@ -5,6 +5,7 @@ import {vi} from 'vitest'
 import {ServiceError} from '../firebase/errors'
 import type {useSession as realUseSession} from '../firebase/session'
 import type {PlanStore} from '../firebase/store'
+import {fingerprint} from '../lib/plan'
 import type {Plan, PlanContent} from '../types/plan'
 
 type Session = ReturnType<typeof realUseSession>
@@ -40,15 +41,18 @@ export function memoryStore(plans: Plan[] = [], othersIds: string[] = []) {
             if (othersIds.includes(id)) throw new ServiceError('unknown', {code: 'permission-denied'})
             return saved.get(id) ?? null
         }),
-        save: vi.fn(async (id: string, content: PlanContent) => {
+        save: vi.fn(async (id: string, content: PlanContent, known?: string[]): Promise<string | null> => {
+            const stored = saved.has(id) ? fingerprint(saved.get(id)) : null
+            if (known && stored !== null && ![...known, fingerprint(content)].includes(stored)) return stored
             saved.set(id, {shareId: null, ...saved.get(id), ...content, id})
+            return null
         }),
         remove: vi.fn(async (plan: Plan) => { saved.delete(plan.id) }),
         share: vi.fn(async (plan: Plan) => {
             if (plan.shareId && !saved.get(plan.id)?.shareId) return null // stopped elsewhere
             const shareId = saved.get(plan.id)?.shareId ?? `link-${++links}`
             saved.set(plan.id, {...saved.get(plan.id)!, shareId})
-            shares.set(shareId, plan)
+            shares.set(shareId, saved.get(plan.id)!)
             return shareId
         }),
         unshare: vi.fn(async (plan: Plan) => {

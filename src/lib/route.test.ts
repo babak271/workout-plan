@@ -89,6 +89,24 @@ describe('useRoute', () => {
         expect(confirm).toHaveBeenCalledTimes(1)
     })
 
+    test('only an agreed departure is reported', async () => {
+        const {result} = renderHook(useRoute)
+        const onLeave = vi.fn()
+        act(() => result.current.setGuard(true, onLeave))
+        confirm.mockReturnValue(false)
+        act(() => result.current.go(plans))
+        expect(onLeave).not.toHaveBeenCalled()
+
+        confirm.mockReturnValue(true)
+        await hashChange(() => history.back())
+        expect(onLeave).toHaveBeenCalledTimes(1)
+
+        act(() => result.current.setGuard(true, onLeave))
+        act(() => result.current.setGuard(false))
+        await hashChange(() => result.current.go({page: 'about'}))
+        expect(onLeave).toHaveBeenCalledTimes(1)
+    })
+
     test('the Back button asks too, every time it is declined', async () => {
         const one = renderHook(useRoute)
         renderHook(useRoute) // a second component must not ask a second time

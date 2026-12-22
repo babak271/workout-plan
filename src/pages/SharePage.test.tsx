@@ -159,7 +159,7 @@ describe('Save to my plans', () => {
     test('two quick clicks save once', async () => {
         const store = memoryStore()
         let finish = () => {}
-        store.save.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve }))
+        store.save.mockImplementationOnce(() => new Promise((resolve) => { finish = () => resolve(null) }))
         setSession('signedIn', store)
         open()
         await day()
@@ -257,7 +257,7 @@ describe('Save to my plans', () => {
         const store = memoryStore()
         let finish = () => {}
         store.save.mockImplementationOnce(() => new Promise((resolve, reject) => {
-            finish = () => answer(resolve, reject)
+            finish = () => answer(() => resolve(null), reject)
         }))
         setSession('signedIn', store, 'alice')
         open()

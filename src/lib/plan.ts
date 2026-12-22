@@ -63,7 +63,10 @@ function parseList<T>(raw: unknown, max: number, parse: (item: Fields) => T | nu
     return list
 }
 
-function parseExercise({id, name, repeat, libraryId, video}: Fields): Exercise | null {
+/** What to keep of the text in an exercise's `video`, which may come from anyone */
+type ReadVideo = (video: string) => string | null
+
+const parseExercise = (readVideo: ReadVideo) => ({id, name, repeat, libraryId, video}: Fields): Exercise | null => {
     if (typeof id !== 'string' || !isText(name, LIMITS.name) || !isText(repeat, LIMITS.repeat)) return null
     return {
         id,
@@ -71,28 +74,42 @@ function parseExercise({id, name, repeat, libraryId, video}: Fields): Exercise |
         repeat,
         // a bad picture or video is dropped rather than losing the whole plan
         libraryId: typeof libraryId === 'string' && /^\d{4}$/.test(libraryId) ? libraryId : null,
-        video: typeof video === 'string' && isAllowedEmbed(video) ? video : null,
+        video: typeof video === 'string' ? readVideo(video) : null,
     }
 }
 
-function parseMovement({id, exercises}: Fields): Movement | null {
-    const parsed = parseList(exercises, LIMITS.exercises, parseExercise)
+const parseMovement = (readVideo: ReadVideo) => ({id, exercises}: Fields): Movement | null => {
+    const parsed = parseList(exercises, LIMITS.exercises, parseExercise(readVideo))
     return typeof id === 'string' && parsed ? {id, exercises: parsed} : null
 }
 
-function parseDay({id, name, info, movements}: Fields): Day | null {
+const parseDay = (readVideo: ReadVideo) => ({id, name, info, movements}: Fields): Day | null => {
     if (typeof id !== 'string' || !isText(name, LIMITS.name) || !isText(info, LIMITS.info)) return null
-    const parsed = parseList(movements, LIMITS.movements, parseMovement)
+    const parsed = parseList(movements, LIMITS.movements, parseMovement(readVideo))
     return parsed ? {id, name, info, movements: parsed} : null
 }
 
-/** Checks data from outside the app. Returns a clean copy, or null if it is not a plan. */
-export function parseContent(raw: unknown): PlanContent | null {
+function parse(raw: unknown, readVideo: ReadVideo): PlanContent | null {
     if (!isObject(raw)) return null
     const {name, description, days} = raw
     if (!isText(name, LIMITS.name) || !isText(description, LIMITS.info)) return null
-    const parsed = parseList(days, LIMITS.days, parseDay)
+    const parsed = parseList(days, LIMITS.days, parseDay(readVideo))
     return parsed ? {name, description, days: parsed} : null
+}
+
+/** Checks data from outside the app. Returns a clean copy, or null if it is not a plan. */
+export const parseContent = (raw: unknown) => parse(raw, (video) => isAllowedEmbed(video) ? video : null)
+
+/** The same for a draft of the editor, where `video` holds whatever has been typed so far. Not safe to show as a plan. */
+export const parseDraft = (raw: unknown) => parse(raw, (video) => video)
+
+/**
+ * A text that is the same for the same content as parseContent reads it, whatever fields come with it.
+ * Content that is not a plan has one too, which no plan has.
+ */
+export function fingerprint(raw: unknown): string {
+    const {name, description, days} = (parseContent(raw) ?? raw ?? {}) as Fields
+    return JSON.stringify([name, description, days])
 }
 
 /** A copy of `list` with one item moved, or `list` itself if either position is outside it. */

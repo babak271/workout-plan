@@ -13,6 +13,7 @@ import {
 } from 'firebase/firestore/lite'
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest'
 import {createPlanStore, type PlanStore} from '../../src/firebase/store'
+import {fingerprint} from '../../src/lib/plan'
 import type {Plan, PlanContent} from '../../src/types/plan'
 import {HOST, PORT, PROJECT, startEnvironment} from './environment'
 
@@ -66,6 +67,13 @@ async function shareCount(): Promise<number> {
 
 /** passes the rules, but its only day is not a day */
 const broken = {name: 'Broken', description: '', days: [{id: 5}]}
+
+/** stores alice's plan without the app, also over an older one */
+const storeRaw = (id: string, raw: object) => env.withSecurityRulesDisabled(async (context) => {
+    const now = new Date()
+    await context.firestore().doc(`plans/${id}`)
+        .set({...raw, ownerUid: 'alice', shareId: null, createdAt: now, updatedAt: now})
+})
 
 beforeAll(async () => {
     setLogLevel('silent')
@@ -186,6 +194,78 @@ describe('a save that timed out', () => {
     })
 })
 
+describe('a save that knows what it replaces', () => {
+    const start = fingerprint(content('Start'))
+    const mine = fingerprint(content('Mine'))
+    const elsewhere = content('Changed elsewhere')
+
+    it('writes nothing over a change made elsewhere, and says what is stored', async () => {
+        await saved('a', 'Start')
+        await alice.save('a', elsewhere)
+        const before = await stored('plans/a')
+        expect(await alice.save('a', content('Mine'), [start])).toBe(fingerprint(elsewhere))
+        expect(await stored('plans/a')).toEqual(before)
+    })
+
+    it('notices a change that comes while it is saving', async () => {
+        await saved('a', 'Start')
+        const request = hold('commit')
+        const saving = alice.save('a', content('Mine'), [start])
+        await vi.waitFor(() => expect(request.isHeld()).toBe(true))
+        await alice.save('a', elsewhere)
+        await request.arrive()
+        expect(await saving).toBe(fingerprint(elsewhere))
+        expect(await alice.get('a')).toMatchObject(elsewhere)
+    })
+
+    it('is not stopped by sharing or unsharing', async () => {
+        const plan = await saved('a', 'Start')
+        await alice.share(plan)
+        expect(await alice.save('a', content('Mine'), [start])).toBeNull()
+        await alice.unshare(plan)
+        expect(await alice.save('a', content('Again'), [mine])).toBeNull()
+        expect(await alice.get('a')).toMatchObject(content('Again'))
+    })
+
+    it('goes ahead when the same content is stored already', async () => {
+        await saved('a', 'Mine')
+        expect(await alice.save('a', content('Mine'), [start])).toBeNull()
+    })
+
+    it('goes ahead over an earlier attempt that went through', async () => {
+        await saved('a', 'Mine')
+        expect(await alice.save('a', content('Edited since'), [start, mine])).toBeNull()
+        expect(await alice.get('a')).toMatchObject(content('Edited since'))
+    })
+
+    it('replaces what it was told about, but not a further change', async () => {
+        await saved('a', 'Start')
+        await alice.save('a', elsewhere)
+        const conflict = (await alice.save('a', content('Mine'), [start]))!
+        await alice.save('a', content('Changed again'))
+        expect(await alice.save('a', content('Mine'), [conflict])).toBe(fingerprint(content('Changed again')))
+        expect(await alice.save('a', content('Mine'), [fingerprint(content('Changed again'))])).toBeNull()
+        expect(await alice.get('a')).toMatchObject(content('Mine'))
+    })
+
+    it('creates a plan again that was deleted elsewhere', async () => {
+        await alice.remove(await saved('a', 'Start'))
+        expect(await alice.save('a', content('Mine'), [start])).toBeNull()
+        expect(await alice.get('a')).toMatchObject(content('Mine'))
+    })
+
+    it('counts a malformed plan as different, and one malformed plan from another', async () => {
+        await storeRaw('a', broken)
+        const conflict = (await alice.save('a', content('Mine'), [start]))!
+        expect(conflict).toBeTypeOf('string')
+        await storeRaw('a', {...broken, days: [{id: 6}]})
+        const next = (await alice.save('a', content('Mine'), [conflict]))!
+        expect(next).toBeTypeOf('string')
+        expect(await alice.save('a', content('Mine'), [next])).toBeNull()
+        expect(await alice.get('a')).toMatchObject(content('Mine'))
+    })
+})
+
 it('conflicts that are slow to come back share one 10-second limit', async () => {
     let requests = 0
     vi.stubGlobal('fetch', async (url: unknown) => {
@@ -224,9 +304,7 @@ describe('list', () => {
 
     it('skips a broken plan', async () => {
         await saved('a')
-        await setDoc(doc(db, 'plans/bad'), {
-            ...broken, ownerUid: 'alice', shareId: null, createdAt: serverTimestamp(), updatedAt: serverTimestamp(),
-        })
+        await storeRaw('bad', broken)
         expect((await alice.list()).map((plan) => plan.id)).toEqual(['a'])
         await expect(alice.get('bad')).rejects.toMatchObject({kind: 'invalid'})
     })
@@ -254,6 +332,20 @@ describe('share', () => {
         const shareId = await link(before)
         expect(before.shareId).toBeNull()
         expect(await alice.share(before)).toBe(shareId)
+    })
+
+    it('shows the stored plan, not the older one the caller has', async () => {
+        const plan = await saved('a', 'Before')
+        await alice.save('a', content('After'))
+        expect(await visitor.getShare(await link(plan))).toEqual(content('After'))
+    })
+
+    it('refuses a plan that became malformed, and shares nothing', async () => {
+        const plan = await saved('a')
+        await storeRaw('a', broken)
+        await expect(alice.share(plan)).rejects.toMatchObject({kind: 'invalid'})
+        expect(await shareCount()).toBe(0)
+        expect((await stored('plans/a'))!.shareId).toBeNull()
     })
 
     it('twice at the same time gives one link', async () => {
@@ -288,7 +380,8 @@ describe('share', () => {
         const old = await link(plan)
         await alice.unshare(plan)
         const fresh = await link(plan)
-        expect(await alice.share({...plan, ...content('After'), shareId: old})).toBe(fresh)
+        await alice.save('a', content('After'))
+        expect(await alice.share({...plan, shareId: old})).toBe(fresh)
         expect(await visitor.getShare(fresh)).toEqual(content('After'))
         expect(await shareCount()).toBe(1)
     })

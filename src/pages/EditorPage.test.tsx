@@ -1,4 +1,4 @@
-import {act, render, screen, waitFor, within} from '@testing-library/react'
+import {act, cleanup, render, screen, waitFor, within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 import App from '../App'
@@ -78,6 +78,7 @@ const names = (plan: Plan) => plan.days.map((d) => d.movements.map((m) => m.exer
 beforeEach(() => {
     resetSession()
     localStorage.clear()
+    sessionStorage.clear()
     vi.mocked(loadLibrary).mockReset().mockResolvedValue(library)
     confirm.mockReset().mockReturnValue(true)
     vi.stubGlobal('confirm', confirm)
@@ -368,7 +369,7 @@ describe('saving', () => {
     test('is disabled while saving, so two quick clicks save once', async () => {
         const store = await edit()
         let finish = () => {}
-        store.save.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+        store.save.mockImplementation(() => new Promise((resolve) => { finish = () => resolve(null) }))
         await user.dblClick(button('Save'))
         expect(button('Saving…').disabled).toBe(true)
         expect(store.save).toHaveBeenCalledTimes(1)
@@ -401,7 +402,7 @@ describe('saving', () => {
         setSession('signedIn', store)
         open('#/edit/new')
         let finish = () => {}
-        store.save.mockImplementation(() => new Promise<void>((resolve) => { finish = resolve }))
+        store.save.mockImplementation(() => new Promise((resolve) => { finish = () => resolve(null) }))
         await click('Save')
         await click('My plans')
         await screen.findByRole('heading', {name: 'My plans'})
@@ -496,7 +497,7 @@ describe('when someone else signs in', () => {
         await click('Save')
         await waitFor(() => expect(location.hash).toMatch(/^#\/plan\//))
         expect(bobs.save).not.toHaveBeenCalled()
-        expect(alices.save).toHaveBeenCalledExactlyOnceWith(location.hash.slice('#/plan/'.length), expect.objectContaining({name: 'Edited'}))
+        expect(alices.save).toHaveBeenCalledExactlyOnceWith(location.hash.slice('#/plan/'.length), expect.objectContaining({name: 'Edited'}), expect.anything())
         if (hash === '#/edit/a') expect(location.hash).toBe('#/plan/a')
     })
 
@@ -535,5 +536,284 @@ describe('when someone else signs in', () => {
         await waitFor(() => expect(location.hash).toMatch(/^#\/plan\//))
         expect(bobs.save).toHaveBeenCalledTimes(1)
         expect(bobs.save.mock.calls[0][0]).not.toBe(alices.save.mock.calls[0][0])
+    })
+})
+
+const RESTORED = 'Your unsaved changes were restored.'
+const CHANGED = 'This plan was changed on another device.'
+const elsewhere = (name = 'Changed elsewhere'): Plan => ({...mine(), name})
+
+/** The page is discarded and comes back, with the same people and plans */
+const reload = async () => {
+    cleanup()
+    render(<App/>)
+    await act(async () => {})
+}
+
+/** The next save goes through, but the answer does not arrive in time. */
+const landButTimeOut = (store: ReturnType<typeof memoryStore>) => {
+    const reallySave = store.save.getMockImplementation()!
+    store.save.mockImplementationOnce(async (...args) => {
+        await reallySave(...args)
+        throw new ServiceError('unreachable')
+    })
+}
+const timedOut = async () => expect((await screen.findByRole('alert')).textContent).toMatch(/^Can't reach the service/)
+const conflict = async () => expect((await screen.findByRole('alert')).textContent).toBe(CHANGED)
+const opened = async (id: string) => {
+    await waitFor(() => expect(location.hash).toBe(`#/plan/${id}`))
+    expect(confirm).not.toHaveBeenCalled()
+}
+
+describe('a plan that was changed elsewhere', () => {
+    /** The editor after a Save that found the change */
+    async function conflicting() {
+        const store = await edit()
+        await fill(field('Plan name'), 'My version')
+        store.saved.set('a', elsewhere())
+        await click('Save')
+        await conflict()
+        return store
+    }
+
+    test('is not overwritten, and the edits stay', async () => {
+        const store = await conflicting()
+        expect(store.saved.get('a')).toEqual(elsewhere())
+        expect(field('Plan name').value).toBe('My version')
+        expect(document.activeElement).toBe(button('Save'))
+        expect(closingAsks()).toBe(true)
+
+        await click('Save') // it does not mean "replace"
+        await conflict()
+        expect(store.saved.get('a')).toEqual(elsewhere())
+    })
+
+    test('can be replaced', async () => {
+        const store = await conflicting()
+        await click('Replace it with mine')
+        await opened('a')
+        expect(store.saved.get('a')!.name).toBe('My version')
+        expect(store.saved.size).toBe(1)
+    })
+
+    test.each([
+        ['to something else', elsewhere('Changed again')],
+        ['back to what it was', mine()],
+    ])('is not replaced if it has changed once more, %s', async (_, latest) => {
+        const store = await conflicting()
+        store.saved.set('a', latest)
+        await click('Replace it with mine')
+        await conflict()
+        expect(store.saved.get('a')).toEqual(latest)
+
+        await click('Replace it with mine')
+        await opened('a')
+        expect(store.saved.get('a')!.name).toBe('My version')
+    })
+
+    test('stays, when the edits are saved as a new plan, which opens', async () => {
+        const store = await conflicting()
+        landButTimeOut(store)
+        await click('Save mine as a new plan')
+        await timedOut()
+        expect(screen.queryByRole('button', {name: 'Replace it with mine'})).toBeNull()
+        expect(screen.getByRole('heading', {level: 1}).textContent).toBe('New plan')
+
+        await fill(field('Plan name'), 'Edited since')
+        await click('Save') // saves the same new plan
+        const [, newPlan] = [...store.saved.values()]
+        await opened(newPlan.id)
+        expect([...store.saved.values()].map(({id, name}) => [id, name]))
+            .toEqual([['a', 'Changed elsewhere'], [newPlan.id, 'Edited since']])
+        expect(localStorage.getItem('lastPlanId')).toBe(newPlan.id)
+    })
+
+    test('with a problem in the edits, asks to repair that first', async () => {
+        const store = await conflicting()
+        const saves = store.save.mock.calls.length
+        await user.clear(field('Plan name'))
+        await click('Save mine as a new plan')
+        expect(document.activeElement).toBe(field('Plan name'))
+        expect(store.save).toHaveBeenCalledTimes(saves)
+
+        await user.type(field('Plan name'), 'Repaired')
+        await click('Replace it with mine')
+        await opened('a')
+        expect(store.saved.get('a')!.name).toBe('Repaired')
+    })
+
+    test('offers nothing to someone else', async () => {
+        const store = await conflicting()
+        const bobs = memoryStore()
+        setSession('signedIn', bobs, 'bob')
+        expect(screen.queryByText(CHANGED)).toBeNull()
+        expect(screen.queryByRole('button', {name: 'Replace it with mine'})).toBeNull()
+        expect(screen.queryByRole('button', {name: 'Save mine as a new plan'})).toBeNull()
+
+        setSession('signedIn', store, 'alice')
+        await click('Save mine as a new plan')
+        await waitFor(() => expect(store.saved.size).toBe(2))
+        expect(bobs.save).not.toHaveBeenCalled()
+    })
+
+    test('does not include sharing, or stopping to share', async () => {
+        const store = await edit()
+        await fill(field('Plan name'), 'My version')
+        store.saved.set('a', {...mine(), shareId: 'link'})
+        expect((await save(store))).toMatchObject({name: 'My version', shareId: 'link'})
+    })
+
+    test('does not include an own save that timed out but went through, also after more edits', async () => {
+        const store = await edit()
+        await fill(field('Plan name'), 'First')
+        landButTimeOut(store)
+        await click('Save')
+        await timedOut()
+        expect(store.saved.get('a')!.name).toBe('First')
+
+        await fill(field('Plan name'), 'Second')
+        expect((await save(store)).name).toBe('Second')
+    })
+
+    test('a plan deleted elsewhere is created again', async () => {
+        const store = await edit()
+        await fill(field('Plan name'), 'My version')
+        store.saved.clear()
+        expect((await save(store)).name).toBe('My version')
+    })
+})
+
+describe('after the browser has discarded the page', () => {
+    const video = () => screen.getAllByRole<HTMLInputElement>('textbox', {name: 'Video link (optional)'})[0]
+
+    test('unfinished changes are back as they were, without waiting for the plan', async () => {
+        const store = await edit()
+        expect(screen.queryByText(RESTORED)).toBeNull()
+        await user.clear(field('Plan name'))
+        await user.type(video(), 'https://youtu.b')
+        store.get.mockReturnValue(new Promise(() => {}))
+        await reload()
+
+        expect(screen.getByText(RESTORED).getAttribute('role')).toBe('status')
+        expect(field('Plan name').value).toBe('')
+        expect(video().value).toBe('https://youtu.b')
+        expect(closingAsks()).toBe(true)
+
+        await user.type(field('Plan name'), 'N')
+        expect(screen.queryByText(RESTORED)).toBeNull()
+    })
+
+    test('without changes nothing is restored', async () => {
+        await edit()
+        await reload()
+        expect(screen.queryByText(RESTORED)).toBeNull()
+        expect(closingAsks()).toBe(false)
+    })
+
+    test('nothing is restored after a save', async () => {
+        const store = await edit()
+        await user.type(field('Plan name'), '!')
+        await save(store)
+        await click('Edit')
+        expect((await screen.findByRole<HTMLInputElement>('textbox', {name: 'Plan name'})).value).toBe('Mine!')
+        expect(screen.queryByText(RESTORED)).toBeNull()
+        expect(sessionStorage).toHaveLength(0)
+    })
+
+    test('changes are kept until leaving without saving is agreed', async () => {
+        await edit()
+        await user.type(field('Plan name'), '!')
+        confirm.mockReturnValue(false)
+        await click('My plans')
+        await reload()
+        expect(field('Plan name').value).toBe('Mine!')
+
+        confirm.mockReturnValue(true)
+        await click('My plans')
+        await screen.findByRole('heading', {name: 'My plans'})
+        expect(sessionStorage).toHaveLength(0)
+        act(() => { location.hash = '#/edit/a' })
+        expect((await screen.findByRole<HTMLInputElement>('textbox', {name: 'Plan name'})).value).toBe('Mine')
+    })
+
+    test('changes come back only for their owner', async () => {
+        const alices = await edit()
+        await user.type(field('Plan name'), '!')
+        cleanup()
+        const bobs = memoryStore([{...mine(), name: 'Bob\'s'}])
+        setSession('signedIn', bobs, 'bob')
+        render(<App/>)
+        expect((await screen.findByRole<HTMLInputElement>('textbox', {name: 'Plan name'})).value).toBe('Bob\'s')
+        expect(screen.queryByText(RESTORED)).toBeNull()
+
+        setSession('signedOut')
+        setSession('signedIn', alices, 'alice')
+        expect(field('Plan name').value).toBe('Mine!')
+        expect(screen.getByText(RESTORED)).toBeTruthy()
+    })
+
+    test('a change made elsewhere is still noticed', async () => {
+        const store = await edit()
+        await fill(field('Plan name'), 'My version')
+        store.saved.set('a', elsewhere())
+        await reload()
+        await click('Save')
+        await conflict()
+        expect(store.saved.get('a')).toEqual(elsewhere())
+    })
+
+    test('an own save that went through is still known', async () => {
+        const store = await edit()
+        await fill(field('Plan name'), 'First')
+        landButTimeOut(store)
+        await click('Save')
+        await timedOut()
+        await reload()
+        await fill(field('Plan name'), 'Second')
+        expect((await save(store)).name).toBe('Second')
+    })
+
+    test.each(['new', 'its ID'])('a new plan is the same one, at #/edit/%s', async (page) => {
+        const store = memoryStore()
+        setSession('signedIn', store)
+        open('#/edit/new')
+        await fill(field('Plan name'), 'Fresh')
+        landButTimeOut(store)
+        await click('Save')
+        await timedOut()
+        const [id] = store.saved.keys()
+        if (page !== 'new') history.replaceState(null, '', `#/edit/${id}`)
+        await reload()
+        expect(screen.getByText(RESTORED)).toBeTruthy()
+
+        await fill(field('Plan name'), 'Fresher')
+        await click('Save')
+        await opened(id)
+        expect([...store.saved.values()].map((plan) => plan.name)).toEqual(['Fresher'])
+        expect(sessionStorage).toHaveLength(0)
+    })
+
+    test('edits being saved as a new plan stay with that plan', async () => {
+        const store = await edit()
+        await fill(field('Plan name'), 'My version')
+        store.saved.set('a', elsewhere())
+        await click('Save')
+        await conflict()
+        landButTimeOut(store)
+        await click('Save mine as a new plan')
+        await timedOut()
+        await reload()
+        expect(screen.getByRole('heading', {level: 1}).textContent).toBe('New plan')
+        await click('Save')
+        await waitFor(() => expect(location.hash).toMatch(/^#\/plan\//))
+        expect([...store.saved.values()].map((plan) => plan.name)).toEqual(['Changed elsewhere', 'My version'])
+    })
+
+    test('blocked storage does not get in the way', async () => {
+        const blocked = () => { throw new DOMException('no', 'SecurityError') }
+        vi.stubGlobal('sessionStorage', {getItem: blocked, setItem: blocked, removeItem: blocked})
+        const store = await edit()
+        await user.type(field('Plan name'), '!')
+        expect((await save(store)).name).toBe('Mine!')
     })
 })

@@ -1,6 +1,6 @@
 import {describe, expect, test, vi} from 'vitest'
 import type {Exercise, PlanContent} from '../types/plan'
-import {copyContent, emptyPlan, LIMITS, move, newId, parseContent} from './plan'
+import {copyContent, emptyPlan, fingerprint, LIMITS, move, newId, parseContent, parseDraft} from './plan'
 
 const exercise = (over: Partial<Exercise> = {}): Exercise => ({
     id: newId(),
@@ -123,6 +123,36 @@ describe('parseContent', () => {
     test.each(['122', '01220', 'abcd', '../x', 122, undefined])('removes the library id %s', (libraryId) => {
         const parsed = parseContent(plan(exercise({libraryId: libraryId as string})))
         expect(parsed?.days[0].movements[0].exercises[0]).toMatchObject({name: 'Squat', libraryId: null})
+    })
+})
+
+describe('parseDraft', () => {
+    test('keeps an unfinished draft as it was', () => {
+        const draft = {...plan(exercise({name: '', video: 'https://youtu.b'})), name: ''}
+        expect(parseDraft(draft)).toEqual(draft)
+    })
+
+    test('refuses what is not a plan', () => {
+        for (const raw of [null, 'x', {}, {...plan(), days: [null]}]) expect(parseDraft(raw)).toBeNull()
+    })
+
+    test('a video that is not text is dropped', () => {
+        const parsed = parseDraft(plan(exercise({video: 5 as unknown as string})))
+        expect(parsed?.days[0].movements[0].exercises[0].video).toBeNull()
+    })
+})
+
+describe('fingerprint', () => {
+    const shown = plan()
+
+    test('is the same for the same content, whatever else comes with it', () => {
+        const {name, description, days} = shown
+        expect(fingerprint({updatedAt: 1, days, description, name, shareId: 'x'})).toBe(fingerprint(shown))
+    })
+
+    test('differs for other content, also between malformed ones', () => {
+        const all = [shown, {...shown, name: 'Other'}, {...shown, days: 'x'}, {...shown, days: 'y'}, undefined]
+        expect(new Set(all.map(fingerprint)).size).toBe(all.length)
     })
 })
 

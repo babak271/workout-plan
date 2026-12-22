@@ -3,12 +3,15 @@ import {parseHash, type Route, toHash} from './route'
 
 // Shared by every component: while there are unsaved changes, the hash of the page that has them.
 let guarded: string | null = null
+let leaving = () => {}
 const subscribers = new Set<() => void>()
 
 /** Asks if there are unsaved changes. True means go ahead. */
 function mayLeave(): boolean {
-    if (guarded !== null && !window.confirm('Leave without saving?')) return false
+    if (guarded === null) return true
+    if (!window.confirm('Leave without saving?')) return false
     guarded = null
+    leaving()
     return true
 }
 
@@ -37,9 +40,10 @@ function go(route: Route, {replace = false} = {}) {
     else location.hash = hash
 }
 
-/** While `dirty`, leaving the current page inside the app asks first. */
-function setGuard(dirty: boolean) {
+/** While `dirty`, leaving the current page inside the app asks first. `onLeave` runs when the person agrees. */
+function setGuard(dirty: boolean, onLeave = () => {}) {
     guarded = dirty ? location.hash : null
+    leaving = onLeave
 }
 
 export function useRoute() {
@@ -48,19 +52,22 @@ export function useRoute() {
     return {route, go, setGuard}
 }
 
-/** While `dirty`, asks before leaving the page, and before closing or reloading it. */
-export function useUnsavedGuard(dirty: boolean) {
+/**
+ * While `dirty`, asks before leaving the page, and before closing or reloading it.
+ * `onLeave` runs when the person agrees to leave, but not when the page closes. Keep it in a useCallback.
+ */
+export function useUnsavedGuard(dirty: boolean, onLeave: () => void) {
     useEffect(() => {
         if (!dirty) return
         const ask = (event: BeforeUnloadEvent) => {
             event.preventDefault()
             event.returnValue = true // older browsers only look at this
         }
-        setGuard(true)
+        setGuard(true, onLeave)
         window.addEventListener('beforeunload', ask)
         return () => {
             setGuard(false)
             window.removeEventListener('beforeunload', ask)
         }
-    }, [dirty])
+    }, [dirty, onLeave])
 }

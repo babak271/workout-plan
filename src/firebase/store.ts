@@ -14,7 +14,7 @@ import {
     type Transaction,
     where,
 } from 'firebase/firestore/lite'
-import {newId, parseContent} from '../lib/plan'
+import {fingerprint, newId, parseContent} from '../lib/plan'
 import type {Plan, PlanContent} from '../types/plan'
 import {errorCode, ServiceError, toServiceError, withTimeout} from './errors'
 
@@ -23,12 +23,16 @@ export interface PlanStore {
     /** newest change first */
     list(): Promise<Plan[]>
     get(id: string): Promise<Plan | null>
-    /** Creates or updates. Keeps the share ID and the creation time. */
-    save(id: string, content: PlanContent): Promise<void>
+    /**
+     * Creates or updates. Keeps the share ID and the creation time.
+     * With `known`, the fingerprints of all that may be replaced, it writes nothing if something else
+     * is stored, and returns the fingerprint of that. Otherwise it returns null.
+     */
+    save(id: string, content: PlanContent, known?: string[]): Promise<string | null>
     /** Deletes the plan and its share. */
     remove(plan: Plan): Promise<void>
     /**
-     * Puts `plan` as it is now behind its link. Returns the share ID.
+     * Puts the plan as it is stored now behind its link. Returns the share ID.
      * Without a `plan.shareId` it creates the link if there is none. With one it never does:
      * if sharing was stopped elsewhere, nothing changes and it returns null.
      */
@@ -120,16 +124,21 @@ export function createPlanStore(db: Firestore, uid: string | null): PlanStore {
             return snapshot.exists() ? valid(toPlan(snapshot)) : null
         },
 
-        async save(id, content) {
+        async save(id, content, known) {
             requireUser()
-            await change(id, (transaction, stored, ref) => {
+            return change(id, (transaction, stored, ref) => {
+                if (known && stored.exists()) {
+                    const current = fingerprint(stored.data())
+                    if (current !== fingerprint(content) && !known.includes(current)) return current
+                }
                 const fields = {...contentFields(content), updatedAt: serverTimestamp()}
                 if (stored.exists()) transaction.update(ref, fields)
                 else transaction.set(ref, {...fields, ownerUid: uid, shareId: null, createdAt: serverTimestamp()})
+                return null
             })
         },
 
-        // In the next three the share ID comes from the stored plan: `plan` may be out of date.
+        // The next three go by the stored plan: `plan` may be out of date.
 
         async remove(plan) {
             requireUser()
@@ -143,12 +152,12 @@ export function createPlanStore(db: Firestore, uid: string | null): PlanStore {
         async share(plan) {
             requireUser()
             return change(plan.id, (transaction, stored, ref) => {
-                if (plan.shareId && stored.exists() && !stored.get('shareId')) return null
+                if (!stored.exists()) throw new ServiceError('unknown', 'the plan was deleted')
+                if (plan.shareId && !stored.get('shareId')) return null
                 const shareId: string = stored.get('shareId') ?? newId()
-                // fails if the plan has been deleted, and then the share is not written either
                 transaction.update(ref, {shareId, updatedAt: serverTimestamp()})
                 transaction.set(shareRef(shareId), {
-                    ...contentFields(plan), ownerUid: uid, planId: plan.id, sharedAt: serverTimestamp(),
+                    ...valid(parseContent(stored.data())), ownerUid: uid, planId: plan.id, sharedAt: serverTimestamp(),
                 })
                 return shareId
             })
