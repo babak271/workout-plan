@@ -1,0 +1,20 @@
+# The same checks as before publishing, without publishing anything
+name: Check pull requests
+
+on:
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Check
+        uses: ./.github/actions/checks
+      - name: Build
+        run: npm run build

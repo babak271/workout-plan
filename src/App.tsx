@@ -4,6 +4,7 @@ import Header from './components/header.tsx'
 import {SessionProvider} from './firebase/session.tsx'
 import type {Route} from './lib/route.ts'
 import {useRoute} from './lib/useRoute.ts'
+import AboutPage from './pages/AboutPage.tsx'
 import EditorPage from './pages/EditorPage.tsx'
 import MyPlansPage from './pages/MyPlansPage.tsx'
 import {HomePage, PlanPage, PlanView} from './pages/PlanPage.tsx'
@@ -38,8 +39,7 @@ function Page({route, onShowHome}: { route: Route, onShowHome: (planId: string) 
         case 'share':
             return <SharePage key={route.shareId} shareId={route.shareId}/>
         case 'about':
-            // a placeholder until this page is built
-            return <h1 className="py-8 text-center text-2xl font-medium text-gray-900">About</h1>
+            return <AboutPage/>
     }
 }
 

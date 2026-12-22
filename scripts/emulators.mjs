@@ -4,7 +4,8 @@ import {connect} from 'node:net'
 import {fileURLToPath} from 'node:url'
 import {setTimeout as sleep} from 'node:timers/promises'
 
-// the image and the container; nothing else in Docker is touched
+// The image, the container and the label of every image built here; nothing else in Docker is touched.
+// The label finds the images that lose the name when the Dockerfile changes.
 const NAME = 'workout-plan-emulators'
 const PORTS = [8080, 9099] // Firestore, Auth
 const root = fileURLToPath(new URL('..', import.meta.url))
@@ -51,6 +52,8 @@ async function waitUntilReady() {
             if ((await Promise.all(PORTS.map(answers))).every(Boolean)) return
             if (containerState() !== 'running') throw new Failure(`The emulators stopped while starting:\n${output}`)
         }
+        // or the next start would wait on this one again; spawnSync, so that the output is shown whatever happens
+        spawnSync('docker', ['rm', '--force', NAME], {stdio: 'ignore'})
         throw new Failure(`The emulators did not answer within 2 minutes:\n${output}`)
     } finally {
         logs.kill()
@@ -69,7 +72,7 @@ async function start() {
             }
         }
         console.log(`Building ${NAME} (the first time takes a few minutes)...`)
-        execFileSync('docker', ['build', '--tag', NAME, `${root}emulators`], {stdio: 'inherit'})
+        execFileSync('docker', ['build', '--tag', NAME, '--label', NAME, `${root}emulators`], {stdio: 'inherit'})
         // These are single-file mounts: an editor that saves by replacing the file leaves the container
         // without it. Restart after editing the rules. (test:rules loads them from disk itself.)
         docker('run', '--detach', '--rm', '--init', '--name', NAME,
@@ -94,9 +97,12 @@ async function stop() {
 
 async function clean() {
     await stop()
-    if (!docker('images', '--quiet', NAME)) return
-    docker('image', 'rm', NAME)
-    console.log(`Removed the ${NAME} image.`)
+    // by name too, for an image built before there was a label
+    const images = new Set([`label=${NAME}`, `reference=${NAME}`].flatMap((filter) =>
+        docker('images', '--all', '--quiet', '--no-trunc', '--filter', filter).split('\n').filter(Boolean)))
+    if (images.size === 0) return
+    docker('image', 'rm', ...images)
+    console.log(`Removed ${images.size} ${NAME} image(s).`)
 }
 
 const command = {start, stop, clean}[process.argv[2]]

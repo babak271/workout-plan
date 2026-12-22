@@ -31,10 +31,12 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
 
+      # a failure here stops the deploy
+      - name: Check
+        uses: ./.github/actions/checks
+
       - name: Build
-        run: |
-          npm install
-          npm run build
+        run: npm run build
 
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

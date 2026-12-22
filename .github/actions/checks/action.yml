@@ -1,0 +1,24 @@
+# Everything that has to pass before the site is published. Used by the two workflows.
+name: Checks
+description: Install with Node 24, then lint and test, including the access rules on the emulators
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+    - run: npm ci
+      shell: bash
+    - run: npm run lint
+      shell: bash
+    - run: npm test
+      shell: bash
+    - run: npm run emulators:start
+      shell: bash
+    - run: npm run test:rules
+      shell: bash
+    # also when something above failed
+    - if: always()
+      run: npm run emulators:stop
+      shell: bash
