@@ -7,6 +7,11 @@ interface Session {
     status: 'loading' | 'signedOut' | 'signedIn' | 'unavailable'
     /** null while loading or unavailable. Signed out, only getShare works. Each user gets a new store. */
     store: PlanStore | null
+    /**
+     * Opens shared plans, whoever is signed in and also before that is known. Always the same one,
+     * null until Firebase has loaded.
+     */
+    visitorStore: Pick<PlanStore, 'getShare'> | null
     /** Who is signed in, to notice when it is someone else. Never show or log it. */
     uid: string | null
     /**
@@ -31,6 +36,7 @@ const SessionContext = createContext<Session | null>(null)
 /** Connects to Firebase after the first render; nothing below it has to wait. */
 export function SessionProvider({children}: { children: ReactNode }) {
     const [connection, setConnection] = useState(firebaseConfig ? LOADING : UNAVAILABLE)
+    const [visitorStore, setVisitorStore] = useState<Session['visitorStore']>(null)
     const [attempt, setAttempt] = useState(0)
 
     useEffect(() => {
@@ -41,6 +47,7 @@ export function SessionProvider({children}: { children: ReactNode }) {
         const timer = setTimeout(() => setConnection(UNAVAILABLE), TIMEOUT_MS)
         import('./auth').then((auth) => {
             if (!active) return
+            setVisitorStore(auth.visitorStore)
             unsubscribe = auth.onUser((uid, store) => {
                 clearTimeout(timer)
                 setConnection({status: uid === null ? 'signedOut' : 'signedIn', store, uid, auth})
@@ -61,6 +68,7 @@ export function SessionProvider({children}: { children: ReactNode }) {
         return {
             status,
             store,
+            visitorStore,
             uid,
             async signIn() {
                 if (!auth) throw new ServiceError('unreachable')
@@ -75,7 +83,7 @@ export function SessionProvider({children}: { children: ReactNode }) {
                 setAttempt((n) => n + 1)
             },
         }
-    }, [connection])
+    }, [connection, visitorStore])
 
     return <SessionContext value={session}>{children}</SessionContext>
 }

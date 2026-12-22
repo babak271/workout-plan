@@ -27,11 +27,14 @@ export const useSession = () => useSyncExternalStore(
 
 export const SessionProvider = ({children}: { children: ReactNode }) => children
 
-/** Plans in memory. As in Firestore, the plans of someone else are refused. */
+/** Plans and shares in memory. As in Firestore, the plans of someone else are refused. */
 export function memoryStore(plans: Plan[] = [], othersIds: string[] = []) {
     const saved = new Map(plans.map((plan) => [plan.id, plan]))
+    const shares = new Map<string, PlanContent>()
+    let links = 0
     return {
         saved,
+        shares,
         list: vi.fn(async () => [...saved.values()]),
         get: vi.fn(async (id: string) => {
             if (othersIds.includes(id)) throw new ServiceError('unknown', {code: 'permission-denied'})
@@ -41,10 +44,18 @@ export function memoryStore(plans: Plan[] = [], othersIds: string[] = []) {
             saved.set(id, {shareId: null, ...saved.get(id), ...content, id})
         }),
         remove: vi.fn(async (plan: Plan) => { saved.delete(plan.id) }),
-        share: vi.fn(),
-        unshare: vi.fn(),
-        getShare: vi.fn(),
-    } satisfies PlanStore & { saved: unknown }
+        share: vi.fn(async (plan: Plan) => {
+            const shareId = saved.get(plan.id)?.shareId ?? `link-${++links}`
+            saved.set(plan.id, {...saved.get(plan.id)!, shareId})
+            shares.set(shareId, plan)
+            return shareId
+        }),
+        unshare: vi.fn(async (plan: Plan) => {
+            shares.delete(saved.get(plan.id)?.shareId ?? '')
+            saved.set(plan.id, {...saved.get(plan.id)!, shareId: null})
+        }),
+        getShare: vi.fn(async (shareId: string) => shares.get(shareId) ?? null),
+    } satisfies PlanStore & { saved: unknown, shares: unknown }
 }
 
 const visitorStore = (): PlanStore => {
@@ -62,6 +73,14 @@ export function setSession(status: Session['status'], store?: PlanStore, uid = '
     act(() => set(status, next, status === 'signedIn' ? uid : null))
 }
 
+/** Firebase has loaded, so that shared plans can be opened, whatever the status. */
+export function setVisitorStore(visitorStore: Session['visitorStore']) {
+    act(() => {
+        session = {...session, visitorStore}
+        listeners.forEach((notify) => notify())
+    })
+}
+
 /** Signing in works, and gives this store. As in the app, that happens before signIn() resolves. */
 export function signInGives(store: PlanStore, uid = 'alice') {
     signIn.mockImplementation(async () => {
@@ -74,6 +93,6 @@ export function resetSession() {
     signIn.mockReset().mockResolvedValue(false)
     signOut.mockReset().mockResolvedValue(undefined)
     retry.mockReset()
-    session = {status: 'loading', store: null, uid: null, signIn, signOut, retry}
+    session = {status: 'loading', store: null, visitorStore: null, uid: null, signIn, signOut, retry}
 }
 resetSession()

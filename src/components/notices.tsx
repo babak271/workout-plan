@@ -11,7 +11,7 @@ export function Notice({children}: { children: ReactNode }) {
 }
 
 export const PageTitle = ({children, ref}: { children: string, ref?: Ref<HTMLHeadingElement> }) => (
-    <h1 ref={ref} tabIndex={-1} className="pt-6 text-center text-2xl font-medium text-gray-900 outline-none">{children}</h1>
+    <h1 ref={ref} tabIndex={-1} dir="auto" className="px-2 pt-6 text-center break-words text-2xl font-medium text-gray-900 outline-none">{children}</h1>
 )
 
 export const ErrorText = ({children}: { children: string }) => <p role="alert" className="text-sm text-red-700">{children}</p>
@@ -26,6 +26,17 @@ export function ErrorWithRetry({message, onRetry}: { message: string, onRetry: (
 }
 
 export const Waiting = ({children}: { children: string }) => <Notice><p role="status">{children}</p></Notice>
+
+export const HomeLink = () => (
+    <a href="#/" className="flex min-h-11 items-center text-pink-700 underline">Go to the home page</a>
+)
+
+export const PlanNotFound = () => (
+    <Notice>
+        <p>We can't find this plan. It may have been deleted, or it belongs to another account.</p>
+        <HomeLink/>
+    </Notice>
+)
 
 interface SignInNoticeProps {
     children?: ReactNode
@@ -55,12 +66,7 @@ export function PlanNotice({title, load}: { title: string, load: Load<unknown> }
             {status !== 'signedIn' ? <SignInNotice needed><p>Sign in to open this plan.</p></SignInNotice>
                 : load.state === 'loading' ? <Waiting>Loading…</Waiting>
                 : load.state === 'failed' ? <ErrorWithRetry message={errorMessage(load.error)} onRetry={load.retry}/>
-                : (
-                    <Notice>
-                        <p>We can't find this plan. It may have been deleted, or it belongs to another account.</p>
-                        <a href="#/" className="flex min-h-11 items-center text-pink-700 underline">Go to the home page</a>
-                    </Notice>
-                )}
+                : <PlanNotFound/>}
         </>
     )
 }

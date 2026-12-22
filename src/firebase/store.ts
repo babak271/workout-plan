@@ -29,6 +29,7 @@ export interface PlanStore {
     remove(plan: Plan): Promise<void>
     /** Puts `plan` as it is now behind its link, creating the link if there is none. Returns the share ID. */
     share(plan: Plan): Promise<string>
+    /** Turns the link off, also one that a share which timed out may still be making. */
     unshare(plan: Plan): Promise<void>
     /** Works signed out. */
     getShare(shareId: string): Promise<PlanContent | null>
@@ -151,9 +152,10 @@ export function createPlanStore(db: Firestore, uid: string | null): PlanStore {
         async unshare(plan) {
             requireUser()
             await change(plan.id, (transaction, stored, ref) => {
+                if (!stored.exists()) return
                 const shareId = stored.get('shareId')
-                if (!shareId) return
-                transaction.delete(shareRef(shareId))
+                if (shareId) transaction.delete(shareRef(shareId))
+                // Also without a share: a first share that timed out can then no longer go through.
                 transaction.update(ref, {shareId: null, updatedAt: serverTimestamp()})
             })
         },

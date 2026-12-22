@@ -16,17 +16,27 @@ const sdk = vi.hoisted(() => ({
 const config = vi.hoisted(() => ({emulated: false, firebaseConfig: {projectId: 'fake'} as object | null}))
 
 vi.mock('./config', () => config)
-vi.mock('firebase/app', () => ({initializeApp: () => ({})}))
-vi.mock('firebase/firestore/lite', () => ({getFirestore: () => ({})}))
+vi.mock('firebase/app', () => ({initializeApp: () => ({waitsForAuth: false})}))
+// As in the SDK, an app that has Auth sends nothing until Auth knows who is signed in.
 vi.mock('firebase/auth', () => ({
-    getAuth: () => ({}),
-    GoogleAuthProvider: class {},
+    getAuth: (app: { waitsForAuth: boolean }) => { app.waitsForAuth = true },
+    GoogleAuthProvider: class {
+        parameters: unknown
+        setCustomParameters(parameters: unknown) { this.parameters = parameters }
+    },
     onAuthStateChanged: (_: unknown, listener: unknown) => {
         sdk.listeners.add(listener)
         return () => sdk.listeners.delete(listener)
     },
     signInWithPopup: sdk.signInWithPopup,
     signOut: sdk.signOut,
+}))
+
+vi.mock('firebase/firestore/lite', () => ({
+    getFirestore: (app: unknown) => app,
+    doc: (app: unknown) => app,
+    getDoc: (app: { waitsForAuth: boolean }) =>
+        app.waitsForAuth ? new Promise(() => {}) : Promise.resolve({exists: () => false}),
 }))
 
 const UNREACHABLE = /^Can't reach the service/
@@ -103,6 +113,27 @@ describe('useSession', () => {
         expect(session.status).toBe('signedOut')
     })
 
+    // Firebase may first wait for a Google script, which can hang where Google is blocked
+    test('shared plans can be opened before it is known who is signed in', async () => {
+        vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+        renderProbe()
+        expect(session.visitorStore).toBeNull()
+        await listening()
+        await vi.waitFor(() => expect(session.visitorStore).not.toBeNull())
+        expect(session).toMatchObject({status: 'loading', store: null, uid: null})
+        await expect(session.visitorStore!.getShare('a')).resolves.toBeNull()
+
+        // it stays the same, so that nothing has to load again
+        const {visitorStore} = session
+        act(() => { vi.advanceTimersByTime(10_000) })
+        expect(session.status).toBe('unavailable')
+        expect(session.visitorStore).toBe(visitorStore)
+        act(() => session.retry())
+        expect(session.visitorStore).toBe(visitorStore)
+        await answer('alice')
+        expect(session.visitorStore).toBe(visitorStore)
+    })
+
     test('retry connects again', async () => {
         vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
         renderProbe()
@@ -142,6 +173,12 @@ describe('useSession', () => {
         test('returns true once signed in', async () => {
             sdk.signInWithPopup.mockResolvedValue({})
             await expect(session.signIn()).resolves.toBe(true)
+        })
+
+        test('lets people choose the account, as phones are shared', async () => {
+            sdk.signInWithPopup.mockResolvedValue({})
+            await session.signIn()
+            expect(sdk.signInWithPopup.mock.calls[0][1]).toMatchObject({parameters: {prompt: 'select_account'}})
         })
 
         test.each(['auth/popup-closed-by-user', 'auth/cancelled-popup-request', 'auth/user-cancelled'])(

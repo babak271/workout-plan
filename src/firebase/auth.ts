@@ -18,11 +18,18 @@ if (!firebaseConfig) throw new Error('There is no Firebase project yet')
 const app = initializeApp(firebaseConfig)
 const auth = getAuth(app)
 const db = getFirestore(app)
+// An app without Auth. Requests of the other one wait until it is known who is signed in, and that
+// can wait for a Google script that hangs where Google is blocked.
+const visitorDb = getFirestore(initializeApp(firebaseConfig, 'visitor'))
 
 if (emulated) {
     connectAuthEmulator(auth, 'http://127.0.0.1:9099', {disableWarnings: true})
     connectFirestoreEmulator(db, '127.0.0.1', 8080)
+    connectFirestoreEmulator(visitorDb, '127.0.0.1', 8080)
 }
+
+/** For getShare, without waiting for anything else. */
+export const visitorStore = createPlanStore(visitorDb, null)
 
 /** Calls back once it is known who is signed in, and at every change. Returns the function that stops it. */
 export function onUser(callback: (uid: string | null, store: PlanStore) => void): () => void {
@@ -79,10 +86,13 @@ async function unlessNoWindowOpens<T>(signIn: () => Promise<T>): Promise<T> {
     }
 }
 
+const google = new GoogleAuthProvider()
+google.setCustomParameters({prompt: 'select_account'}) // phones are shared
+
 /** Call it directly from a tap, or the browser blocks the window. False means the person cancelled. */
 export async function signIn(): Promise<boolean> {
     try {
-        await unlessNoWindowOpens(() => signInWithPopup(auth, new GoogleAuthProvider()))
+        await unlessNoWindowOpens(() => signInWithPopup(auth, google))
         return true
     } catch (error) {
         if (CANCELLED.includes(errorCode(error))) return false

@@ -8,6 +8,8 @@ export function useAttempt() {
     const [busy, setBusy] = useState(false)
     const [message, setMessage] = useState<string>()
     const mounted = useRef(true)
+    const user = useRef(uid)
+    useEffect(() => { user.current = uid }, [uid])
 
     const [seen, setSeen] = useState({status, uid})
     if (seen.status !== status || seen.uid !== uid) {
@@ -20,15 +22,16 @@ export function useAttempt() {
         return () => { mounted.current = false }
     }, [])
 
-    /** `then` runs after a success, unless the person has left the page meanwhile. */
+    /** `then` runs after a success, unless the person has left the page or someone else has signed in meanwhile. */
     const run = useCallback(async (action: () => Promise<unknown>, then?: () => void) => {
+        const startedBy = user.current
         setBusy(true)
         setMessage(undefined)
         try {
             await action()
-            if (mounted.current) then?.()
+            if (mounted.current && user.current === startedBy) then?.()
         } catch (error) {
-            setMessage(errorMessage(error))
+            if (user.current === startedBy) setMessage(errorMessage(error))
         } finally {
             setBusy(false)
         }

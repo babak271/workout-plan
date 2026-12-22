@@ -1,7 +1,9 @@
-import {useEffect, useState} from 'react'
+import {type ReactNode, useEffect, useState} from 'react'
+import Button from '../components/button.tsx'
 import DayButtons from '../components/day_buttons.tsx'
 import ListItems from '../components/list_items.tsx'
 import {ErrorWithRetry, PlanNotice, SignInNotice, Waiting} from '../components/notices.tsx'
+import ShareDialog from '../components/share_dialog.tsx'
 import Title from '../components/title.tsx'
 import {errorMessage} from '../firebase/errors.ts'
 import {useSession} from '../firebase/session.tsx'
@@ -9,13 +11,13 @@ import {usePlan} from '../firebase/usePlan.ts'
 import {lastPlanId} from '../lib/last_plan.ts'
 import {useRoute} from '../lib/useRoute.ts'
 import {starter} from '../starter.ts'
-import type {PlanContent} from '../types/plan.ts'
+import type {Plan, PlanContent} from '../types/plan.ts'
 
 /** A stored plan */
 export function PlanPage({id}: { id: string }) {
     const load = usePlan(id)
     return load.state === 'done' && load.value
-        ? <PlanView content={load.value}/>
+        ? <SavedPlan plan={load.value}/>
         : <PlanNotice title="Plan" load={load}/>
 }
 
@@ -33,7 +35,7 @@ export function HomePage({onShow}: { onShow: (planId: string) => void }) {
 
     useEffect(() => onShow(shownId), [onShow, shownId])
 
-    if (plan) return <PlanView content={plan}/>
+    if (plan) return <SavedPlan plan={plan}/>
     return (
         <>
             {lastId !== null && (status === 'loading' || (status === 'signedIn' && load.state === 'loading')) ? (
@@ -52,8 +54,18 @@ export function HomePage({onShow}: { onShow: (planId: string) => void }) {
     )
 }
 
-/** A plan to follow, one day at a time */
-export function PlanView({content}: { content: PlanContent }) {
+function SavedPlan({plan}: { plan: Plan }) {
+    const [sharing, setSharing] = useState(false)
+    return (
+        <>
+            <PlanView content={plan} action={<Button onClick={() => setSharing(true)}>Share</Button>}/>
+            {sharing && <ShareDialog planId={plan.id} onClose={() => setSharing(false)}/>}
+        </>
+    )
+}
+
+/** A plan to follow, one day at a time. `action` is a button for the whole plan. */
+export function PlanView({content, action}: { content: PlanContent, action?: ReactNode }) {
     const [dayId, setDayId] = useState<string>()
     // the first day, also when the chosen one is gone
     const day = content.days.find((d) => d.id === dayId) ?? content.days[0]
@@ -62,12 +74,15 @@ export function PlanView({content}: { content: PlanContent }) {
         <div className="bg-slate-50">
             {day ? (
                 <>
-                    <Title name={day.name} info={day.info} dayCount={content.days.length}/>
+                    <Title name={day.name} info={day.info} dayCount={content.days.length} action={action}/>
                     <DayButtons days={content.days} currentDayId={day.id} onSelect={setDayId}/>
                     <ListItems movements={day.movements}/>
                 </>
             ) : (
-                <p className="py-8 text-center text-sm text-gray-600">This plan has no days yet</p>
+                <>
+                    <div className="flex justify-end px-2 pt-4 empty:hidden">{action}</div>
+                    <p className="py-8 text-center text-sm text-gray-600">This plan has no days yet</p>
+                </>
             )}
         </div>
     )

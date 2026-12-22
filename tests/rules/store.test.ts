@@ -108,31 +108,41 @@ describe('save', () => {
     })
 })
 
-describe('a save that timed out', () => {
-    /** holds back the first request to `method`, so that it reaches Firestore only when released */
-    function hold(method: string) {
-        const send = fetch
-        let release = () => {}
-        const released = new Promise<void>((resolve) => { release = resolve })
-        let answered = Promise.resolve()
-        let held = false
-        vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
-            if (held || !String(args[0]).endsWith(`:${method}`)) return send(...args)
-            held = true
-            const answer = released.then(() => send(...args))
-            answered = answer.then(() => {})
-            return answer
-        })
-        return {
-            isHeld: () => held,
-            async arrive() {
-                release()
-                await answered
-                await new Promise((resolve) => setTimeout(resolve, 200)) // time for a request that should not follow
-            },
-        }
+/** holds back the first request to `method`, so that it reaches Firestore only when released */
+function hold(method: string) {
+    const send = fetch
+    let release = () => {}
+    const released = new Promise<void>((resolve) => { release = resolve })
+    let answered = Promise.resolve()
+    let held = false
+    vi.stubGlobal('fetch', async (...args: Parameters<typeof fetch>) => {
+        if (held || !String(args[0]).endsWith(`:${method}`)) return send(...args)
+        held = true
+        const answer = released.then(() => send(...args))
+        answered = answer.then(() => {})
+        return answer
+    })
+    return {
+        isHeld: () => held,
+        async arrive() {
+            release()
+            await answered
+            await new Promise((resolve) => setTimeout(resolve, 200)) // time for a request that should not follow
+        },
     }
+}
 
+/** lets the 10 seconds pass for a `call` whose request is held back */
+async function timesOut(call: () => Promise<unknown>, request: ReturnType<typeof hold>) {
+    vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
+    const failed = expect(call()).rejects.toMatchObject({kind: 'unreachable'})
+    await vi.waitFor(() => expect(request.isHeld()).toBe(true))
+    await vi.advanceTimersByTimeAsync(10_000)
+    await failed
+    vi.useRealTimers()
+}
+
+describe('a save that timed out', () => {
     it.each([
         ['a new plan', 'batchGet', false],
         ['a new plan', 'commit', false],
@@ -141,12 +151,7 @@ describe('a save that timed out', () => {
     ])('for %s, stuck at %s, does not replace the one after it', async (_, method, exists) => {
         if (exists) await saved('a')
         const request = hold(method)
-        vi.useFakeTimers({toFake: ['setTimeout', 'clearTimeout']})
-        const failed = expect(alice.save('a', content('Stuck'))).rejects.toMatchObject({kind: 'unreachable'})
-        await vi.waitFor(() => expect(request.isHeld()).toBe(true))
-        await vi.advanceTimersByTimeAsync(10_000)
-        await failed
-        vi.useRealTimers()
+        await timesOut(() => alice.save('a', content('Stuck')), request)
 
         await alice.save('a', content('Retried'))
         await request.arrive()
@@ -299,6 +304,28 @@ it('sharing after unsharing makes a new link', async () => {
     const fresh = await alice.share(plan)
     expect(fresh).not.toBe(old)
     expect(await visitor.getShare(old)).toBeNull()
+})
+
+// otherwise the link that someone just turned off comes on
+it.each(['batchGet', 'commit'])('unsharing defeats a first share that is stuck at %s', async (method) => {
+    const plan = await saved('a')
+    const request = hold(method)
+    await timesOut(() => alice.share(plan), request)
+
+    await alice.unshare(plan)
+    await request.arrive()
+
+    expect(await alice.get('a')).toEqual(plan) // it has no share ID
+    await env.withSecurityRulesDisabled(async (context) => {
+        expect((await context.firestore().collection('shares').get()).size).toBe(0)
+    })
+})
+
+it('unsharing a plan that was deleted does nothing', async () => {
+    const plan = await saved('a')
+    await alice.remove(plan)
+    await alice.unshare(plan)
+    expect(await alice.get('a')).toBeNull()
 })
 
 it('a malformed share throws invalid', async () => {
