@@ -70,6 +70,15 @@ const MUSCLE_LABELS = new Map([
     ['trapezius', 'Traps'],
     ['glutaeus maximus', 'Glutes'],
     ['obliques', 'Obliques'],
+    ['forearm', 'Forearms'],
+    ['core', 'Core'],
+    ['hip abductors', 'Hip abductors'],
+    ['upper back', 'Upper back'],
+    ['back', 'Back'],
+    // odd and misspelled names upstream; the data is kept as it is
+    ['deltoideus (clavicula)', 'Shoulders'],
+    ['bicpes', 'Biceps'],
+    ['should', 'Shoulders'],
 ])
 
 export function muscleLabel(source: string): string {

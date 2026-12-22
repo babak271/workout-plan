@@ -64,6 +64,27 @@ test('muscleLabel names the muscles it knows and passes others through', () => {
     expect(muscleLabel('constructor')).toBe('constructor')
 })
 
+test('every muscle in the index has a label', () => {
+    const sources = new Set(all.flatMap(e => [...e.primary, ...e.secondary]))
+    // source names are lower case and labels are not, so an unchanged name has no label
+    expect([...sources].filter(source => muscleLabel(source) === source)).toEqual([])
+})
+
+test('muscleLabel corrects the odd and misspelled source names', () => {
+    expect(muscleLabel('bicpes')).toBe('Biceps')
+    expect(muscleLabel('should')).toBe('Shoulders')
+    expect(muscleLabel('deltoideus (clavicula)')).toBe('Shoulders')
+})
+
+test('the muscle filter matches every source name that has the label', () => {
+    const exercise = (id: string, muscle: string): LibraryExercise =>
+        ({id, title: id, primary: [muscle], secondary: [], equipment: [], svg: []})
+    const some = [exercise('a', 'deltoid'), exercise('b', 'should'), exercise('c', 'back'),
+        exercise('d', 'deltoideus (clavicula)')]
+
+    expect(ids(searchLibrary(some, '', 'Shoulders'))).toEqual(['a', 'b', 'd'])
+})
+
 test('drawingUrls puts the base path before each drawing, relaxation first', () => {
     const squat = all.find(e => e.id === '0122')!
     expect(drawingUrls(squat)).toEqual([
