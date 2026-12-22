@@ -1,7 +1,7 @@
 import HomeIcon from '../assets/home.svg?react';
 import EditIcon from '../assets/edit.svg?react'
 
-export default function footer() { 
+export default function Footer() { 
   return (
     <>
       <div className="sticky -bottom-20 w-full pb-30 z-40 bg-white pointer-events-none"></div>

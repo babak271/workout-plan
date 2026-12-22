@@ -1,0 +1,106 @@
+import {render, screen} from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import {describe, expect, test} from 'vitest'
+import type {Day, Exercise, PlanContent} from '../types/plan'
+import {PlanView} from './PlanPage'
+
+const exercise = (over: Partial<Exercise> = {}): Exercise =>
+    ({id: 'e1', name: 'Squat', repeat: '3×10', libraryId: null, video: null, ...over})
+
+const day = (name: string, ...movements: Exercise[][]): Day => ({
+    id: name,
+    name,
+    info: `About ${name}`,
+    movements: movements.map((exercises, i) => ({id: `${name}-${i}`, exercises})),
+})
+
+const plan = (...days: Day[]): PlanContent => ({name: 'Test', description: '', days})
+
+const heading = () => screen.getByRole('heading', {level: 1}).textContent
+
+describe('PlanView', () => {
+    test('shows the selected day\'s name and the real day count', async () => {
+        render(<PlanView content={plan(day('Day1'), day('Day2'), day('Day3'))}/>)
+        expect(heading()).toBe('Day1')
+        expect(screen.getByText('3 days / week')).toBeTruthy()
+
+        await userEvent.click(screen.getByRole('button', {name: 'Day2'}))
+
+        expect(heading()).toBe('Day2')
+        expect(screen.getByText('About Day2')).toBeTruthy()
+        expect(screen.getByRole('button', {name: 'Day2'}).getAttribute('aria-pressed')).toBe('true')
+    })
+
+    test('counts one day in the singular', () => {
+        render(<PlanView content={plan(day('Day1'))}/>)
+        expect(screen.getByText('1 day / week')).toBeTruthy()
+    })
+
+    test('falls back to the first day when the selected one disappears', async () => {
+        const {rerender} = render(<PlanView content={plan(day('Day1'), day('Day2'))}/>)
+        await userEvent.click(screen.getByRole('button', {name: 'Day2'}))
+
+        rerender(<PlanView content={plan(day('Day1'))}/>)
+
+        expect(heading()).toBe('Day1')
+    })
+
+    test('labels a movement with two exercises as Combo', () => {
+        const pair = [exercise({name: 'Fly'}), exercise({id: 'e2', name: 'Push-Up', repeat: '12'})]
+        render(<PlanView content={plan(day('Day1', [exercise()], pair))}/>)
+
+        expect(screen.getAllByText('Combo')).toHaveLength(1)
+        const headings = screen.getAllByRole('heading', {level: 2}).map((h) => h.textContent)
+        expect(headings).toEqual(['Squat', 'Fly & Push-Up'])
+        expect(screen.getByText('12')).toBeTruthy()
+    })
+
+    test('shows "No exercises yet" for an empty day', () => {
+        render(<PlanView content={plan(day('Day1'))}/>)
+        expect(screen.getByText('No exercises yet')).toBeTruthy()
+    })
+
+    test('skips a movement without exercises', () => {
+        render(<PlanView content={plan(day('Day1', [], [exercise()]))}/>)
+        expect(screen.getAllByText(/^Movement /).map((p) => p.textContent)).toEqual(['Movement 1'])
+        expect(screen.queryByText('No exercises yet')).toBeNull()
+    })
+
+    test('treats a day of only empty movements as empty', () => {
+        render(<PlanView content={plan(day('Day1', [], []))}/>)
+        expect(screen.getByText('No exercises yet')).toBeTruthy()
+        expect(screen.queryByText(/^Movement /)).toBeNull()
+    })
+
+    test('says "This plan has no days yet" for days: []', () => {
+        render(<PlanView content={plan()}/>)
+        expect(screen.getByText('This plan has no days yet')).toBeTruthy()
+    })
+
+    test('user text has dir="auto"', () => {
+        const persian = exercise({name: 'پرس سینه', repeat: 'تا ناتوانی'})
+        const pair = [exercise({id: 'e2', name: 'اسکوات'}), exercise({id: 'e3', name: 'Fly'})]
+        render(<PlanView content={plan(day('روز اول', [persian], pair))}/>)
+
+        for (const text of ['پرس سینه', 'تا ناتوانی', 'اسکوات', 'Fly', 'About روز اول']) {
+            expect(screen.getByText(text).getAttribute('dir'), text).toBe('auto')
+        }
+        expect(screen.getByRole('heading', {level: 1}).getAttribute('dir')).toBe('auto')
+        expect(screen.getByRole('button', {name: 'روز اول'}).getAttribute('dir')).toBe('auto')
+    })
+
+    test('embeds an allowed video, titled with the exercise and loaded lazily', () => {
+        const video = 'https://www.youtube.com/embed/AQjvdYAM7Q8'
+        render(<PlanView content={plan(day('Day1', [exercise({video})]))}/>)
+
+        const frame = screen.getByTitle('Squat video')
+        expect(frame.getAttribute('src')).toBe(video)
+        expect(frame.getAttribute('loading')).toBe('lazy')
+    })
+
+    test('renders no iframe for a disallowed video', () => {
+        const video = 'https://example.com/embed/AQjvdYAM7Q8'
+        const {container} = render(<PlanView content={plan(day('Day1', [exercise({video})]))}/>)
+        expect(container.querySelector('iframe')).toBeNull()
+    })
+})

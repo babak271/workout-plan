@@ -1,68 +1,88 @@
-import { useState } from 'react';
+import {useCallback, useEffect, useId, useRef, useState} from 'react'
+import {createPortal} from 'react-dom'
 import closeSvg from '../assets/close.svg'
-
-interface Day{
-  name:string;
-  repeat:string;
-  image:string;
-  video:string;
-}
+import {loadSteps} from '../lib/library.ts'
+import {Drawing} from './drawing.tsx'
 
 interface ImageWithModalProps {
-  item: Day;
+    libraryId: string
+    name: string
 }
 
-function ImageWithModal({ item }: ImageWithModalProps) {
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [modalImage, setModalImage] = useState('');
+/** The drawing on a card; tapping it shows it large, with its steps. */
+function ImageWithModal({libraryId, name}: ImageWithModalProps) {
+    const [isModalOpen, setIsModalOpen] = useState(false)
+    const closeModal = useCallback(() => setIsModalOpen(false), [])
 
-  const openModal = () => {
-    setModalImage(item.image);
-    setIsModalOpen(true);
-    // Optionally disable scrolling on the body when the modal is open
-    document.body.classList.add('overflow-hidden');
-  };
+    return (
+        <>
+            <Drawing libraryId={libraryId} onClick={() => setIsModalOpen(true)} buttonLabel={`Show how to do ${name}`}/>
+            {isModalOpen && <ExerciseDialog libraryId={libraryId} name={name} onClose={closeModal}/>}
+        </>
+    )
+}
 
-  const closeModal = () => {
-    setIsModalOpen(false);
-    setModalImage('');
-    // Re-enable scrolling on the body when the modal is closed
-    document.body.classList.remove('overflow-hidden');
-  };
+function ExerciseDialog({libraryId, name, onClose}: ImageWithModalProps & { onClose: () => void }) {
+    const [steps, setSteps] = useState<string[]>([])
+    const closeButton = useRef<HTMLButtonElement>(null)
+    const titleId = useId()
 
-  return (
-    <>
-      <img
-        className="border border-1 border-slate-200 shadow-xs rounded-xl my-3 h-35 w-35 cursor-pointer"
-        src={item.image}
-        alt={'Click to view full screen'}
-        onClick={openModal}
-      />
+    useEffect(() => {
+        loadSteps(libraryId).then(setSteps, () => {}) // the drawing is still worth showing
+    }, [libraryId])
 
-      {isModalOpen && (
+    useEffect(() => {
+        const opener = document.activeElement as HTMLElement | null
+        const handleKey = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') onClose()
+            // the close button is the only control, so focus stays on it
+            if (event.key === 'Tab') {
+                event.preventDefault()
+                closeButton.current?.focus()
+            }
+        }
+        document.addEventListener('keydown', handleKey)
+        document.body.classList.add('overflow-hidden')
+        closeButton.current?.focus()
+        return () => {
+            document.removeEventListener('keydown', handleKey)
+            document.body.classList.remove('overflow-hidden')
+            opener?.focus()
+        }
+    }, [onClose])
+
+    // in the body, so that the footer and day tabs cannot cover it
+    return createPortal(
         <div
-          className="fixed top-0 left-0 w-full h-full bg-black bg-opacity-80 z-50 flex justify-center items-center"
-          onClick={closeModal} // Close modal when clicking outside the image
+            className="fixed inset-0 z-60 flex cursor-pointer items-center justify-center bg-black/80 p-4"
+            onClick={(event) => event.target === event.currentTarget && onClose()}
         >
-          <img onClick={closeModal} className="fixed top-2 left-2 w-10 h-10 bg-white border border-b rounded-xl border-dark z-10" src={closeSvg} />
-          <div className="relative">
-            <img
-              src={modalImage}
-              alt="Full screen view"
-              className="max-w-screen-lg max-h-screen-lg object-contain"
-              onClick={(e) => e.stopPropagation()} // Prevent closing modal when clicking the image
-            />
-            <button
-              className="absolute top-4 right-4 text-white text-2xl font-bold focus:outline-none"
-              onClick={closeModal}
+            <div
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby={titleId}
+                className="max-h-full w-full max-w-md cursor-auto overflow-y-auto rounded-xl bg-white p-4"
             >
-              &times;
-            </button>
-          </div>
-        </div>
-      )}
-    </>
-  );
+                <button
+                    ref={closeButton}
+                    type="button"
+                    aria-label="Close"
+                    className="sticky top-0 z-10 float-right ml-2 h-10 w-10 cursor-pointer rounded-xl border border-slate-200 bg-white"
+                    onClick={onClose}
+                >
+                    <img src={closeSvg} alt=""/>
+                </button>
+                <h2 id={titleId} dir="auto" className="min-h-10 py-1 text-lg">{name}</h2>
+                <div className="clear-both pt-2">
+                    <Drawing libraryId={libraryId} large/>
+                </div>
+                <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-gray-800">
+                    {steps.map((step, i) => <li key={i}>{step}</li>)}
+                </ol>
+            </div>
+        </div>,
+        document.body,
+    )
 }
 
-export default ImageWithModal;
+export default ImageWithModal

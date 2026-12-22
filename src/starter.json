@@ -1,0 +1,357 @@
+{
+  "name": "3-day starter plan",
+  "description": "",
+  "days": [
+    {
+      "id": "starter-1",
+      "name": "Day1",
+      "info": "A balanced plan focusing on upper-body pulling and arm work.",
+      "movements": [
+        {
+          "id": "starter-1-1",
+          "exercises": [
+            {
+              "id": "starter-1-1-1",
+              "name": "Warm-up",
+              "repeat": "10 min",
+              "libraryId": null,
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "starter-1-2",
+          "exercises": [
+            {
+              "id": "starter-1-2-1",
+              "name": "Close-Grip Lat Pulldown",
+              "repeat": "3×12 (2 s pause each rep)",
+              "libraryId": "0096",
+              "video": "https://www.youtube.com/embed/AQjvdYAM7Q8"
+            }
+          ]
+        },
+        {
+          "id": "starter-1-3",
+          "exercises": [
+            {
+              "id": "starter-1-3-1",
+              "name": "Rear Delt Standing Cable Cross + Reverse Grip Barbell",
+              "repeat": "4×10",
+              "libraryId": null,
+              "video": "https://www.youtube.com/embed/XsGVH-mxXbU"
+            },
+            {
+              "id": "starter-1-3-2",
+              "name": "Reverse Grip Barbell",
+              "repeat": "",
+              "libraryId": "0026",
+              "video": "https://www.youtube.com/embed/iH4eLsck650"
+            }
+          ]
+        },
+        {
+          "id": "starter-1-4",
+          "exercises": [
+            {
+              "id": "starter-1-4-1",
+              "name": "Machine H Grip Normal Hand",
+              "repeat": "FTS-7",
+              "libraryId": null,
+              "video": "https://www.youtube.com/embed/YiOL3w3jmqo"
+            }
+          ]
+        },
+        {
+          "id": "starter-1-5",
+          "exercises": [
+            {
+              "id": "starter-1-5-1",
+              "name": "Cable Rope Pull-Over + Rope Face-Pull (very slow eccentric)",
+              "repeat": "3×15",
+              "libraryId": null,
+              "video": "https://www.youtube.com/embed/9PLazQW3A_c?start=85"
+            },
+            {
+              "id": "starter-1-5-2",
+              "name": "Cable Rope Pull-Over + Rope Face-Pull (very slow eccentric)",
+              "repeat": "3×15",
+              "libraryId": null,
+              "video": "https://www.youtube.com/embed/GFB4LyQ3QxM"
+            }
+          ]
+        },
+        {
+          "id": "starter-1-6",
+          "exercises": [
+            {
+              "id": "starter-1-6-1",
+              "name": "Lying Dumbbell Tricep Extension",
+              "repeat": "3×12",
+              "libraryId": "0184",
+              "video": "https://www.youtube.com/embed/vE2qXTC5OuE?start=85"
+            }
+          ]
+        },
+        {
+          "id": "starter-1-7",
+          "exercises": [
+            {
+              "id": "starter-1-7-1",
+              "name": "Single-Arm Cable Tricep Kick-Back (back-to-back)",
+              "repeat": "3×10",
+              "libraryId": null,
+              "video": "https://www.youtube.com/embed/ojkS8wt96tc"
+            }
+          ]
+        },
+        {
+          "id": "starter-1-8",
+          "exercises": [
+            {
+              "id": "starter-1-8-1",
+              "name": "Slow Hyperextension",
+              "repeat": "1×70",
+              "libraryId": null,
+              "video": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "starter-2",
+      "name": "Day2",
+      "info": "Upper body push & arm focus with supplemental core work.",
+      "movements": [
+        {
+          "id": "starter-2-1",
+          "exercises": [
+            {
+              "id": "starter-2-1-1",
+              "name": "Warm-up",
+              "repeat": "10 min",
+              "libraryId": null,
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "starter-2-2",
+          "exercises": [
+            {
+              "id": "starter-2-2-1",
+              "name": "Smith Machine Chest Press",
+              "repeat": "Heavy-Duty",
+              "libraryId": "0081",
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "starter-2-3",
+          "exercises": [
+            {
+              "id": "starter-2-3-1",
+              "name": "Chest Press cable on bench",
+              "repeat": "4×10",
+              "libraryId": "0057",
+              "video": null
+            },
+            {
+              "id": "starter-2-3-2",
+              "name": "Push-Up",
+              "repeat": "",
+              "libraryId": "0077",
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "starter-2-4",
+          "exercises": [
+            {
+              "id": "starter-2-4-1",
+              "name": "Dumbbell upper chest press",
+              "repeat": "3×12",
+              "libraryId": "0061",
+              "video": "https://www.youtube.com/embed/2ug6uB3-ufw"
+            },
+            {
+              "id": "starter-2-4-2",
+              "name": "Cable Crossover Dumbbell (completely slow)",
+              "repeat": "",
+              "libraryId": "0048",
+              "video": "https://www.youtube.com/embed/vF6mWzsvsIw"
+            }
+          ]
+        },
+        {
+          "id": "starter-2-5",
+          "exercises": [
+            {
+              "id": "starter-2-5-1",
+              "name": "Seated Machine Shoulder Press",
+              "repeat": "3×15",
+              "libraryId": null,
+              "video": "https://www.aparat.com/video/video/embed/videohash/b25kv00/vt/frame"
+            },
+            {
+              "id": "starter-2-5-2",
+              "name": "Lateral Raise Machine",
+              "repeat": "",
+              "libraryId": null,
+              "video": "https://www.aparat.com/video/video/embed/videohash/k188xh7/vt/frame"
+            }
+          ]
+        },
+        {
+          "id": "starter-2-6",
+          "exercises": [
+            {
+              "id": "starter-2-6-1",
+              "name": "Incline/Decline Dumbbell Front & Side Raise on Incline Bench",
+              "repeat": "4×10",
+              "libraryId": null,
+              "video": "https://www.aparat.com/video/video/embed/videohash/9IvhD/vt/frame"
+            }
+          ]
+        },
+        {
+          "id": "starter-2-7",
+          "exercises": [
+            {
+              "id": "starter-2-7-1",
+              "name": "Front Raises with Barbell",
+              "repeat": "4×22",
+              "libraryId": null,
+              "video": null
+            },
+            {
+              "id": "starter-2-7-2",
+              "name": "Standing Dumbbell Front Raises",
+              "repeat": "",
+              "libraryId": "0033",
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "starter-2-8",
+          "exercises": [
+            {
+              "id": "starter-2-8-1",
+              "name": "Core Movements (Abdominal Circuit)",
+              "repeat": "7 min",
+              "libraryId": null,
+              "video": null
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "starter-3",
+      "name": "Day3",
+      "info": "A lower-body dominant day focusing on quads, hamstrings, and core.",
+      "movements": [
+        {
+          "id": "starter-3-1",
+          "exercises": [
+            {
+              "id": "starter-3-1-1",
+              "name": "Warm Up",
+              "repeat": "10 min",
+              "libraryId": null,
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "starter-3-2",
+          "exercises": [
+            {
+              "id": "starter-3-2-1",
+              "name": "Barbell Squat Drop Set",
+              "repeat": "12-10-8-6",
+              "libraryId": "0122",
+              "video": null
+            }
+          ]
+        },
+        {
+          "id": "starter-3-3",
+          "exercises": [
+            {
+              "id": "starter-3-3-1",
+              "name": "Dumbbell Bulgarian Squat",
+              "repeat": "4×12",
+              "libraryId": null,
+              "video": "https://www.aparat.com/video/video/embed/videohash/ujo1o9l/vt/frame"
+            }
+          ]
+        },
+        {
+          "id": "starter-3-4",
+          "exercises": [
+            {
+              "id": "starter-3-4-1",
+              "name": "Leg Extension Machine (FST-7)",
+              "repeat": "7 sets (FST7)",
+              "libraryId": "0142",
+              "video": "https://www.aparat.com/video/video/embed/videohash/p71l0dl/vt/frame"
+            }
+          ]
+        },
+        {
+          "id": "starter-3-5",
+          "exercises": [
+            {
+              "id": "starter-3-5-1",
+              "name": "Dumbbell Romanian Deadlift",
+              "repeat": "12-10-8-6",
+              "libraryId": "0107",
+              "video": "https://www.aparat.com/video/video/embed/videohash/f46sgbe/vt/frame"
+            }
+          ]
+        },
+        {
+          "id": "starter-3-6",
+          "exercises": [
+            {
+              "id": "starter-3-6-1",
+              "name": "Standing Leg Curl Machine",
+              "repeat": "3×20",
+              "libraryId": "0120",
+              "video": "https://www.aparat.com/video/video/embed/videohash/c7071az/vt/frame"
+            }
+          ]
+        },
+        {
+          "id": "starter-3-7",
+          "exercises": [
+            {
+              "id": "starter-3-7-1",
+              "name": "Dumbbell Lunges to Failure",
+              "repeat": "To failure",
+              "libraryId": "0115",
+              "video": "https://www.aparat.com/video/video/embed/videohash/hew1fua/vt/frame"
+            }
+          ]
+        },
+        {
+          "id": "starter-3-8",
+          "exercises": [
+            {
+              "id": "starter-3-8-1",
+              "name": "Corrective Lower-Back Movements + Plank",
+              "repeat": "",
+              "libraryId": null,
+              "video": null
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
