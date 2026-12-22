@@ -1,0 +1,100 @@
+import type {Day, Exercise, Movement, PlanContent} from '../types/plan'
+import {isAllowedEmbed} from './video'
+
+/** Longest texts and lists a plan may have. `info` also limits the plan description. */
+export const LIMITS = {
+    name: 100,
+    info: 500,
+    repeat: 100,
+    days: 14,
+    /** per day */
+    movements: 40,
+    /** per movement */
+    exercises: 6,
+}
+
+export function newId(): string {
+    return crypto.randomUUID()
+}
+
+export function emptyPlan(): PlanContent {
+    return {
+        name: 'My plan',
+        description: '',
+        days: [{id: newId(), name: 'Day 1', info: '', movements: []}],
+    }
+}
+
+export function copyContent(content: PlanContent): PlanContent {
+    return {
+        name: content.name,
+        description: content.description,
+        days: content.days.map((day) => ({
+            ...day,
+            id: newId(),
+            movements: day.movements.map((movement) => ({
+                id: newId(),
+                exercises: movement.exercises.map((exercise) => ({...exercise, id: newId()})),
+            })),
+        })),
+    }
+}
+
+type Fields = Record<string, unknown>
+
+const isObject = (value: unknown): value is Fields => typeof value === 'object' && value !== null
+
+const isText = (value: unknown, max: number): value is string => typeof value === 'string' && value.length <= max
+
+/** null if `raw` is not a list, is longer than `max`, or has an item that does not parse */
+function parseList<T>(raw: unknown, max: number, parse: (item: Fields) => T | null): T[] | null {
+    if (!Array.isArray(raw) || raw.length > max) return null
+    const list: T[] = []
+    for (const item of raw) {
+        const parsed = isObject(item) ? parse(item) : null
+        if (parsed === null) return null
+        list.push(parsed)
+    }
+    return list
+}
+
+function parseExercise({id, name, repeat, libraryId, video}: Fields): Exercise | null {
+    if (typeof id !== 'string' || !isText(name, LIMITS.name) || !isText(repeat, LIMITS.repeat)) return null
+    return {
+        id,
+        name,
+        repeat,
+        // a bad picture or video is dropped rather than losing the whole plan
+        libraryId: typeof libraryId === 'string' && /^\d{4}$/.test(libraryId) ? libraryId : null,
+        video: typeof video === 'string' && isAllowedEmbed(video) ? video : null,
+    }
+}
+
+function parseMovement({id, exercises}: Fields): Movement | null {
+    const parsed = parseList(exercises, LIMITS.exercises, parseExercise)
+    return typeof id === 'string' && parsed ? {id, exercises: parsed} : null
+}
+
+function parseDay({id, name, info, movements}: Fields): Day | null {
+    if (typeof id !== 'string' || !isText(name, LIMITS.name) || !isText(info, LIMITS.info)) return null
+    const parsed = parseList(movements, LIMITS.movements, parseMovement)
+    return parsed ? {id, name, info, movements: parsed} : null
+}
+
+/** Checks data from outside the app. Returns a clean copy, or null if it is not a plan. */
+export function parseContent(raw: unknown): PlanContent | null {
+    if (!isObject(raw)) return null
+    const {name, description, days} = raw
+    if (!isText(name, LIMITS.name) || !isText(description, LIMITS.info)) return null
+    const parsed = parseList(days, LIMITS.days, parseDay)
+    return parsed ? {name, description, days: parsed} : null
+}
+
+/** A copy of `list` with one item moved, or `list` itself if either position is outside it. */
+export function move<T>(list: T[], from: number, to: number): T[] {
+    const inside = (index: number) => index >= 0 && index < list.length
+    if (!inside(from) || !inside(to)) return list
+    const result = [...list]
+    result.splice(to, 0, ...result.splice(from, 1))
+    return result
+}
