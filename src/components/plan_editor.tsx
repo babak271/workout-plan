@@ -16,14 +16,16 @@ import TextField from './text_field.tsx'
 interface PlanEditorProps {
     id: string
     content: PlanContent
+    /** Whose draft it is. It is never saved for anyone else. */
+    ownerUid: string
     title: string
-    /** the person signed out and there is nothing to lose */
-    onSignedOut: () => void
+    /** the owner is not signed in any more, and there is nothing to lose */
+    onClose: () => void
 }
 
 /** Edits a draft of the plan. Nothing is stored until Save. */
-export default function PlanEditor({id, content, title, onSignedOut}: PlanEditorProps) {
-    const {status, store} = useSession()
+export default function PlanEditor({id, content, ownerUid, title, onClose}: PlanEditorProps) {
+    const {status, store, uid, signOut} = useSession()
     const {go, setGuard} = useRoute()
     const signingIn = useSignIn({label: 'Sign in to save'})
     const {busy: saving, message, run} = useAttempt()
@@ -36,14 +38,15 @@ export default function PlanEditor({id, content, title, onSignedOut}: PlanEditor
     const saveButton = useRef<HTMLButtonElement>(null)
 
     const dirty = draft !== content
+    const someoneElse = uid !== null && uid !== ownerUid
     const checked = refusals > 0
     const set = (fields: Partial<PlanContent>) => setDraft({...draft, ...fields})
 
     useUnsavedGuard(dirty)
 
     useEffect(() => {
-        if (status === 'signedOut' && !dirty) onSignedOut()
-    }, [status, dirty, onSignedOut])
+        if ((status === 'signedOut' || someoneElse) && !dirty) onClose()
+    }, [status, someoneElse, dirty, onClose])
 
     useEffect(() => {
         if (refusals > 0) form.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus()
@@ -62,7 +65,7 @@ export default function PlanEditor({id, content, title, onSignedOut}: PlanEditor
             setRefusals(refusals + 1)
             return
         }
-        if (!store) return
+        if (!store || someoneElse) return
         void run(async () => {
             await store.save(id, finished)
             rememberPlan(id)
@@ -88,10 +91,15 @@ export default function PlanEditor({id, content, title, onSignedOut}: PlanEditor
             <div className="sticky top-0 z-9 -mx-2 mb-3 bg-white px-4 py-2 shadow-sm">
                 <div className="flex items-center justify-between gap-3">
                     <h1 className="text-2xl font-medium text-gray-900">{title}</h1>
-                    {status === 'signedIn'
-                        ? <Button ref={saveButton} primary disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>
-                        : <Button primary disabled={!signingIn.onClick} onClick={signingIn.onClick}>{signingIn.label}</Button>}
+                    {status !== 'signedIn'
+                        ? <Button primary disabled={!signingIn.onClick} onClick={signingIn.onClick}>{signingIn.label}</Button>
+                        : someoneElse
+                        ? <Button primary onClick={() => run(signOut)}>Sign out to switch</Button>
+                        : <Button ref={saveButton} primary disabled={saving} onClick={save}>{saving ? 'Saving…' : 'Save'}</Button>}
                 </div>
+                {someoneElse && dirty && (
+                    <ErrorText>These changes belong to another account. Sign in with that account to save them.</ErrorText>
+                )}
                 {message && <ErrorText>{message}</ErrorText>}
                 {status !== 'signedIn' && signingIn.message && <ErrorText>{signingIn.message}</ErrorText>}
             </div>

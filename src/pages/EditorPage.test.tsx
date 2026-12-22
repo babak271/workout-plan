@@ -5,7 +5,7 @@ import App from '../App'
 import {ServiceError} from '../firebase/errors'
 import {type LibraryExercise, loadLibrary} from '../lib/library'
 import {starter} from '../starter'
-import {memoryStore, resetSession, setSession, signIn, signInGives} from '../test/session'
+import {memoryStore, resetSession, setSession, signIn, signInGives, signOut} from '../test/session'
 import type {Exercise, Plan} from '../types/plan'
 
 vi.mock('../firebase/session', () => import('../test/session'))
@@ -55,6 +55,9 @@ const fill = async (input: HTMLElement, text: string) => {
     await user.type(input, text)
 }
 const focused = () => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.textContent
+
+/** whether the browser would ask before closing the page */
+const closingAsks = () => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))
 
 /** The editor on the plan above, with the store it saves to */
 async function edit(plan = mine()) {
@@ -409,9 +412,6 @@ describe('saving', () => {
 })
 
 describe('unsaved changes', () => {
-    /** whether the browser would ask before closing the page */
-    const closingAsks = () => !window.dispatchEvent(new Event('beforeunload', {cancelable: true}))
-
     test('leaving asks first', async () => {
         await edit()
         await user.type(field('Plan name'), '!')
@@ -457,5 +457,83 @@ describe('unsaved changes', () => {
         await edit()
         setSession('signedOut')
         expect(screen.queryByRole('textbox')).toBeNull()
+    })
+})
+
+describe('when someone else signs in', () => {
+    const OTHERS = 'These changes belong to another account. Sign in with that account to save them.'
+    const openAs = async (hash: string) => {
+        const store = memoryStore([mine()])
+        setSession('signedIn', store, 'alice')
+        open(hash)
+        await screen.findByRole('textbox', {name: 'Plan name'})
+        return store
+    }
+
+    test.each([
+        ['a new draft', '#/edit/new', 'after a sign-out', true],
+        ['a new draft', '#/edit/new', 'directly', false],
+        ['a stored plan', '#/edit/a', 'after a sign-out', true],
+        ['a stored plan', '#/edit/a', 'directly', false],
+    ])('the edits of %s at %s stay and are not saved, %s', async (_, hash, __, signedOutFirst) => {
+        const alices = await openAs(hash)
+        await fill(field('Plan name'), 'Edited')
+        if (signedOutFirst) setSession('signedOut')
+        const bobs = memoryStore()
+        setSession('signedIn', bobs, 'bob')
+
+        expect(screen.getByRole('alert').textContent).toBe(OTHERS)
+        expect(field('Plan name').value).toBe('Edited')
+        expect(screen.queryByRole('button', {name: 'Save'})).toBeNull()
+        expect(document.body.textContent).not.toMatch(/alice|bob/)
+
+        // switching back
+        signOut.mockImplementation(async () => setSession('signedOut'))
+        await click('Sign out to switch')
+        expect(screen.queryByText(OTHERS)).toBeNull()
+        signInGives(alices, 'alice')
+        await click('Sign in to save')
+        await click('Save')
+        await waitFor(() => expect(location.hash).toMatch(/^#\/plan\//))
+        expect(bobs.save).not.toHaveBeenCalled()
+        expect(alices.save).toHaveBeenCalledExactlyOnceWith(location.hash.slice('#/plan/'.length), expect.objectContaining({name: 'Edited'}))
+        if (hash === '#/edit/a') expect(location.hash).toBe('#/plan/a')
+    })
+
+    test('a new draft whose save failed keeps its ID for its owner', async () => {
+        const alices = await openAs('#/edit/new')
+        alices.save.mockRejectedValueOnce(new ServiceError('unreachable'))
+        await fill(field('Plan name'), 'Edited')
+        await click('Save')
+        await screen.findByRole('alert')
+        setSession('signedIn', memoryStore(), 'bob')
+        setSession('signedIn', alices, 'alice')
+        await click('Save')
+        await waitFor(() => expect(location.hash).toMatch(/^#\/plan\//))
+        const [first, second] = alices.save.mock.calls.map((call) => call[0])
+        expect(second).toBe(first)
+    })
+
+    test('an unchanged stored plan closes', async () => {
+        await openAs('#/edit/a')
+        setSession('signedIn', memoryStore([], ['a']), 'bob')
+        expect(await screen.findByText(/^We can't find this plan/)).toBeTruthy()
+        expect(screen.queryByRole('textbox')).toBeNull()
+    })
+
+    test('an unchanged new draft makes way for one of their own, with another ID', async () => {
+        const alices = await openAs('#/edit/new')
+        alices.save.mockRejectedValueOnce(new ServiceError('unreachable'))
+        await click('Save')
+        await screen.findByRole('alert')
+
+        const bobs = memoryStore()
+        setSession('signedIn', bobs, 'bob')
+        expect(screen.queryByRole('alert')).toBeNull()
+        expect(closingAsks()).toBe(false) // it starts without changes
+        await click('Save')
+        await waitFor(() => expect(location.hash).toMatch(/^#\/plan\//))
+        expect(bobs.save).toHaveBeenCalledTimes(1)
+        expect(bobs.save.mock.calls[0][0]).not.toBe(alices.save.mock.calls[0][0])
     })
 })

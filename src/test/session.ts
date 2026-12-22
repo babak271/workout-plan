@@ -12,8 +12,8 @@ type Session = ReturnType<typeof realUseSession>
 let session: Session
 const listeners = new Set<() => void>()
 
-function set(status: Session['status'], store: PlanStore | null) {
-    session = {...session, status, store}
+function set(status: Session['status'], store: PlanStore | null, uid: string | null) {
+    session = {...session, status, store, uid}
     listeners.forEach((notify) => notify())
 }
 
@@ -57,15 +57,15 @@ export const signOut = vi.fn<Session['signOut']>()
 export const retry = vi.fn<Session['retry']>()
 
 /** Sets who is signed in, before or after rendering. */
-export function setSession(status: Session['status'], store?: PlanStore) {
+export function setSession(status: Session['status'], store?: PlanStore, uid = 'alice') {
     const next = {signedIn: store ?? memoryStore(), signedOut: visitorStore(), loading: null, unavailable: null}[status]
-    act(() => set(status, next))
+    act(() => set(status, next, status === 'signedIn' ? uid : null))
 }
 
 /** Signing in works, and gives this store. As in the app, that happens before signIn() resolves. */
-export function signInGives(store: PlanStore) {
+export function signInGives(store: PlanStore, uid = 'alice') {
     signIn.mockImplementation(async () => {
-        set('signedIn', store)
+        set('signedIn', store, uid)
         return true
     })
 }
@@ -74,6 +74,6 @@ export function resetSession() {
     signIn.mockReset().mockResolvedValue(false)
     signOut.mockReset().mockResolvedValue(undefined)
     retry.mockReset()
-    session = {status: 'loading', store: null, signIn, signOut, retry}
+    session = {status: 'loading', store: null, uid: null, signIn, signOut, retry}
 }
 resetSession()

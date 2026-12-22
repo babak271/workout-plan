@@ -4,6 +4,7 @@ import {ErrorText, Notice, PageTitle, PlanNotice, SignInNotice} from '../compone
 import PlanEditor from '../components/plan_editor.tsx'
 import {useSession} from '../firebase/session.tsx'
 import {useCopyStarter} from '../firebase/useCopyStarter.ts'
+import {usePerUser} from '../firebase/usePerUser.ts'
 import {usePlan} from '../firebase/usePlan.ts'
 import {emptyPlan, newId} from '../lib/plan.ts'
 import type {PlanContent} from '../types/plan.ts'
@@ -15,19 +16,19 @@ export default function EditorPage({id}: { id: string }) {
 }
 
 function Editor({id, title}: { id: string, title: string }) {
-    const {status} = useSession()
+    const {uid} = useSession()
     const load = usePlan(id === 'new' ? null : id)
     // the ID is made here, not on Save, so that saving again after a failure cannot give two plans
-    const [newPlan] = useState(() => ({id: newId(), content: emptyPlan()}))
+    const newPlan = usePerUser(() => ({id: newId(), content: emptyPlan()}))
     // once open it stays, also when the person is signed out, so that no edits are lost
-    const [opened, setOpened] = useState<{ id: string, content: PlanContent }>()
+    const [opened, setOpened] = useState<{ id: string, content: PlanContent, ownerUid: string }>()
     const close = useCallback(() => setOpened(undefined), [])
 
-    if (opened) return <PlanEditor {...opened} title={title} onSignedOut={close}/>
+    if (opened) return <PlanEditor key={opened.id} {...opened} title={title} onClose={close}/>
 
-    if (status === 'signedIn') {
-        if (id === 'new') setOpened(newPlan)
-        else if (load.state === 'done' && load.value) setOpened({id, content: load.value})
+    if (uid !== null) {
+        if (id === 'new') setOpened({...newPlan, ownerUid: uid})
+        else if (load.state === 'done' && load.value) setOpened({id, content: load.value, ownerUid: uid})
     }
     return <PlanNotice title={title} load={load}/>
 }

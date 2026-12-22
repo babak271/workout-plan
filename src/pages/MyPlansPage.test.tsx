@@ -186,6 +186,23 @@ describe('My plans', () => {
         expect(store.saved.get(id)?.days[0].id).not.toBe(starter.days[0].id)
     })
 
+    test('a copy that failed is not tried again under the same ID for someone else', async () => {
+        const alices = memoryStore()
+        alices.save.mockRejectedValueOnce(unreachable())
+        setSession('signedIn', alices, 'alice')
+        open('#/plans')
+        await userEvent.click(button('Copy the starter plan'))
+        await screen.findByRole('alert')
+
+        const bobs = memoryStore()
+        setSession('signedIn', bobs, 'bob')
+        expect(screen.queryByRole('alert')).toBeNull() // that was about Alice's copy
+        await userEvent.click(button('Copy the starter plan'))
+        await screen.findByRole('textbox', {name: 'Plan name'})
+        expect(bobs.save).toHaveBeenCalledTimes(1)
+        expect(bobs.save.mock.calls[0][0]).not.toBe(alices.save.mock.calls[0][0])
+    })
+
     test('deleting asks first', async () => {
         const store = memoryStore([plan('a', 'Mine'), plan('b', 'Other')])
         setSession('signedIn', store)

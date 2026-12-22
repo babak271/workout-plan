@@ -4,14 +4,14 @@ import {useSession} from './session'
 
 /** Runs what someone asked for, and says what went wrong. Signing in or out outdates the message. */
 export function useAttempt() {
-    const {status} = useSession()
+    const {status, uid} = useSession()
     const [busy, setBusy] = useState(false)
     const [message, setMessage] = useState<string>()
     const mounted = useRef(true)
 
-    const [seenStatus, setSeenStatus] = useState(status)
-    if (seenStatus !== status) {
-        setSeenStatus(status)
+    const [seen, setSeen] = useState({status, uid})
+    if (seen.status !== status || seen.uid !== uid) {
+        setSeen({status, uid})
         setMessage(undefined)
     }
 

@@ -66,16 +66,20 @@ describe('useSession', () => {
 
     test('is loading until Firebase answers, then follows the user', async () => {
         renderProbe()
-        expect(session).toMatchObject({status: 'loading', store: null})
+        expect(session).toMatchObject({status: 'loading', store: null, uid: null})
 
         await answer(null)
-        expect(session.status).toBe('signedOut')
+        expect(session).toMatchObject({status: 'signedOut', uid: null})
         expect(session.store?.getShare).toBeTypeOf('function') // shared plans open without signing in
 
         const visitorStore = session.store
         await answer('alice')
         expect(session.status).toBe('signedIn')
         expect(session.store).not.toBe(visitorStore)
+        expect(session.uid).toBe('alice')
+
+        await answer('bob') // another tab changed the account
+        expect(session).toMatchObject({status: 'signedIn', uid: 'bob'})
     })
 
     test('becomes unavailable after 10 seconds, and recovers when the answer comes late', async () => {

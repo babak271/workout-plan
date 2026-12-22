@@ -7,6 +7,8 @@ interface Session {
     status: 'loading' | 'signedOut' | 'signedIn' | 'unavailable'
     /** null while loading or unavailable. Signed out, only getShare works. Each user gets a new store. */
     store: PlanStore | null
+    /** Who is signed in, to notice when it is someone else. Never show or log it. */
+    uid: string | null
     /**
      * False means the person cancelled. Call it directly from a tap, once the status is not 'loading'.
      * Afterwards, use the store of the next render: the one from before still belongs to nobody.
@@ -17,12 +19,12 @@ interface Session {
     retry(): void
 }
 
-type Connection = Pick<Session, 'status' | 'store'> & {
+type Connection = Pick<Session, 'status' | 'store' | 'uid'> & {
     auth: Pick<typeof import('./auth'), 'signIn' | 'signOut'> | null
 }
 
-const LOADING: Connection = {status: 'loading', store: null, auth: null}
-const UNAVAILABLE: Connection = {status: 'unavailable', store: null, auth: null}
+const LOADING: Connection = {status: 'loading', store: null, uid: null, auth: null}
+const UNAVAILABLE: Connection = {status: 'unavailable', store: null, uid: null, auth: null}
 
 const SessionContext = createContext<Session | null>(null)
 
@@ -41,7 +43,7 @@ export function SessionProvider({children}: { children: ReactNode }) {
             if (!active) return
             unsubscribe = auth.onUser((uid, store) => {
                 clearTimeout(timer)
-                setConnection({status: uid === null ? 'signedOut' : 'signedIn', store, auth})
+                setConnection({status: uid === null ? 'signedOut' : 'signedIn', store, uid, auth})
             })
         }).catch(() => {
             clearTimeout(timer)
@@ -55,10 +57,11 @@ export function SessionProvider({children}: { children: ReactNode }) {
     }, [attempt])
 
     const session = useMemo((): Session => {
-        const {status, store, auth} = connection
+        const {status, store, uid, auth} = connection
         return {
             status,
             store,
+            uid,
             async signIn() {
                 if (!auth) throw new ServiceError('unreachable')
                 return auth.signIn()
