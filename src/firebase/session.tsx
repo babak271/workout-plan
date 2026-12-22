@@ -1,6 +1,6 @@
 import {createContext, type ReactNode, useContext, useEffect, useMemo, useState} from 'react'
 import {firebaseConfig} from './config'
-import {ServiceError, TIMEOUT_MS} from './errors'
+import {logCause, ServiceError, TIMEOUT_MS} from './errors'
 import type {PlanStore} from './store'
 
 interface Session {
@@ -52,7 +52,8 @@ export function SessionProvider({children}: { children: ReactNode }) {
                 clearTimeout(timer)
                 setConnection({status: uid === null ? 'signedOut' : 'signedIn', store, uid, auth})
             })
-        }).catch(() => {
+        }).catch((error) => {
+            logCause(error)
             clearTimeout(timer)
             if (active) setConnection(UNAVAILABLE)
         })

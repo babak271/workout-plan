@@ -2,7 +2,7 @@
 
 const MESSAGES = {
     unreachable: 'Can\'t reach the service. Check your connection. In some countries you may need a VPN.',
-    quota: 'The app has reached today\'s free limit. Try again tomorrow.',
+    quota: 'The app has reached its free limit. Try again tomorrow, or tell the person who runs it.',
     invalid: 'This plan can\'t be opened.',
     popup: 'Google sign-in didn\'t open. If you\'re inside another app, open this page in Safari or Chrome.',
     unknown: 'Something went wrong. Try again.',
@@ -32,6 +32,8 @@ const KINDS = new Map<unknown, ErrorKind>([
     ['deadline-exceeded', 'unreachable'],
     ['unknown', 'unreachable'], // what firestore/lite calls a request that got no answer
     ['auth/network-request-failed', 'unreachable'],
+    // The Google script that sign-in needs did not load. Other failures have this code too; see the console for those.
+    ['auth/internal-error', 'unreachable'],
     ['resource-exhausted', 'quota'],
     ['auth/popup-blocked', 'popup'],
     ['auth/operation-not-supported-in-this-environment', 'popup'],
@@ -41,8 +43,20 @@ const KINDS = new Map<unknown, ErrorKind>([
 /** The `code` of a Firebase error */
 export const errorCode = (error: unknown): unknown => (error as { code?: unknown } | null)?.code
 
+/**
+ * Tells the console what really happened. Only the code and the message:
+ * the rest of a Firebase error can hold an email address or a token.
+ */
+export function logCause(error: unknown) {
+    const {name, code = name, message} = Object(error)
+    // A SyntaxError quotes the answer, which may be a plan. Firestore may put its text in an error of its own.
+    const quotes = error instanceof SyntaxError || /SyntaxError/.test(message)
+    console.error(code, quotes ? 'The answer was not JSON.' : message)
+}
+
 export function toServiceError(error: unknown): ServiceError {
     if (error instanceof ServiceError) return error
+    logCause(error)
     // firestore/lite expects JSON; where Google is blocked, a web page may answer instead
     const kind = error instanceof SyntaxError ? 'unreachable' : KINDS.get(errorCode(error)) ?? 'unknown'
     return new ServiceError(kind, error)

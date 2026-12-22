@@ -1,4 +1,4 @@
-import {act, fireEvent, render, screen} from '@testing-library/react'
+import {act, fireEvent, render, screen, waitFor} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {StrictMode} from 'react'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
@@ -12,6 +12,7 @@ const sdk = vi.hoisted(() => ({
     listeners: new Set<unknown>(),
     signInWithPopup: vi.fn(),
     signOut: vi.fn(),
+    connect: vi.fn(),
 }))
 const config = vi.hoisted(() => ({emulated: false, firebaseConfig: {projectId: 'fake'} as object | null}))
 
@@ -25,6 +26,7 @@ vi.mock('firebase/auth', () => ({
         setCustomParameters(parameters: unknown) { this.parameters = parameters }
     },
     onAuthStateChanged: (_: unknown, listener: unknown) => {
+        sdk.connect()
         sdk.listeners.add(listener)
         return () => sdk.listeners.delete(listener)
     },
@@ -153,6 +155,15 @@ describe('useSession', () => {
         act(() => session.retry())
         expect(session.status).toBe('unavailable')
         await expect(session.signIn()).rejects.toMatchObject({kind: 'unreachable'})
+    })
+
+    test('is unavailable when connecting fails, and logs why', async () => {
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {})
+        sdk.connect.mockImplementationOnce(() => { throw Object.assign(new Error('Broken.'), {code: 'auth/broken', extra: 'secret'}) })
+        renderProbe()
+        await vi.waitFor(() => expect(session.status).toBe('unavailable'))
+        expect(log.mock.calls).toEqual([['auth/broken', 'Broken.']])
+        log.mockRestore()
     })
 
     test('StrictMode leaves one listener, and unmounting leaves nothing', async () => {
@@ -297,7 +308,7 @@ describe('the app', () => {
         expect(sdk.signOut).toHaveBeenCalledTimes(1)
     })
 
-    test('cancelling sign-in shows nothing; a blocked popup is explained', async () => {
+    test('cancelling sign-in shows nothing; a blocked popup and a blocked Google are explained', async () => {
         render(<App/>)
         await answer(null)
         failWith('auth/popup-closed-by-user')
@@ -308,6 +319,11 @@ describe('the app', () => {
         await userEvent.click(signIn())
         expect((await screen.findByRole('alert')).textContent)
             .toBe('Google sign-in didn\'t open. If you\'re inside another app, open this page in Safari or Chrome.')
+
+        // what Firebase throws when Google's script is blocked
+        failWith('auth/internal-error')
+        await userEvent.click(signIn())
+        await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(UNREACHABLE))
 
         // finishing some other way, or trying again, clears it
         await answer('alice')
