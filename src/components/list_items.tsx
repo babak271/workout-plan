@@ -32,9 +32,11 @@ export default function ListItems({movements}: { movements: Movement[] }) {
                             <ImageWithModal key={id} libraryId={libraryId} name={name}/>
                         ))}
                     </div>
-                    {exercises.map(({id, name, video}) => video && isAllowedEmbed(video) && (
-                        <iframe key={id} className="border border-b border-slate-200 rounded-xl h-30 w-50" src={video} title={`${name} video`} loading="lazy" frameBorder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen></iframe>
-                    ))}
+                    <div className="mt-3 flex flex-col items-start gap-3 empty:hidden">
+                        {exercises.map(({id, name, video}) => video && isAllowedEmbed(video) && (
+                            <iframe key={id} className="border border-b border-slate-200 rounded-xl h-30 w-50" src={video} title={`${name} video`} loading="lazy" frameBorder="0" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; web-share" referrerPolicy="strict-origin-when-cross-origin" allowFullScreen></iframe>
+                        ))}
+                    </div>
                 </div>
             ))}
         </div>
