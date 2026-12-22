@@ -77,12 +77,26 @@ describe('PlanView', () => {
         expect(screen.getByText('This plan has no days yet')).toBeTruthy()
     })
 
+    // jsdom does not compute dir="auto". A browser skips <bdi> and children with their own dir
+    // when working it out, so the first name has to be the heading's own text.
+    test('a combo takes its direction from the first name and isolates the others', () => {
+        const names = ['اسکوات', 'Fly', 'پرس سینه']
+        const combo = names.map((name, i) => exercise({id: `e${i}`, name}))
+        render(<PlanView content={plan(day('Day1', combo))}/>)
+
+        const title = screen.getByRole('heading', {level: 2})
+        expect(title.getAttribute('dir')).toBe('auto')
+        expect(title.firstChild?.nodeType).toBe(Node.TEXT_NODE)
+        expect(title.firstChild?.textContent).toBe('اسکوات')
+        expect([...title.children].map((c) => [c.tagName, c.textContent])).toEqual([['BDI', 'Fly'], ['BDI', 'پرس سینه']])
+        expect(title.textContent).toBe('اسکوات & Fly & پرس سینه')
+    })
+
     test('user text has dir="auto"', () => {
         const persian = exercise({name: 'پرس سینه', repeat: 'تا ناتوانی'})
-        const pair = [exercise({id: 'e2', name: 'اسکوات'}), exercise({id: 'e3', name: 'Fly'})]
-        render(<PlanView content={plan(day('روز اول', [persian], pair))}/>)
+        render(<PlanView content={plan(day('روز اول', [persian]))}/>)
 
-        for (const text of ['پرس سینه', 'تا ناتوانی', 'اسکوات', 'Fly', 'About روز اول']) {
+        for (const text of ['پرس سینه', 'تا ناتوانی', 'About روز اول']) {
             expect(screen.getByText(text).getAttribute('dir'), text).toBe('auto')
         }
         expect(screen.getByRole('heading', {level: 1}).getAttribute('dir')).toBe('auto')

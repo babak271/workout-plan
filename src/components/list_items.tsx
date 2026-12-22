@@ -45,16 +45,15 @@ export default function ListItems({movements}: { movements: Movement[] }) {
 
 function MovementName({exercises}: { exercises: Exercise[] }) {
     return (
+        // dir="auto" skips <bdi>, so the heading takes its direction from the first name, its own text
         <h2 dir="auto" className="text-lg py-1">
-            {exercises.length === 1
-                ? exercises[0].name
-                // each name keeps its own direction, so Persian and English mix readably
-                : exercises.map((exercise, i) => (
-                    <Fragment key={exercise.id}>
-                        {i > 0 && ' & '}
-                        <span dir="auto">{exercise.name}</span>
-                    </Fragment>
-                ))}
+            {exercises.map((exercise, i) => i === 0 ? exercise.name : (
+                // isolated, so that Persian and English names mix readably
+                <Fragment key={exercise.id}>
+                    {' & '}
+                    <bdi>{exercise.name}</bdi>
+                </Fragment>
+            ))}
         </h2>
     )
 }
