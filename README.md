@@ -30,7 +30,8 @@ use the emulators, as below.
 ## Try signing in, with the emulators
 
 The Firebase emulators stand in for the real project, so no Firebase account is
-needed. With `VITE_USE_EMULATORS=1` the app never uses the real config. They run in a Docker container, so Java and the Firebase tools are never
+needed. With `VITE_USE_EMULATORS=1` the app never uses the real config. The
+emulators run in a Docker container, so Java and the Firebase tools are never
 installed on your computer.
 
 ```sh
@@ -111,7 +112,8 @@ Until this is done, the site shows the starter plan and nobody can sign in.
    one, nothing can cost money.
 2. Under Authentication, enable the **Google** sign-in provider.
 3. In Authentication's settings, add `babak271.github.io` to the authorised
-   domains.
+   domains. To try the real project with `npm run dev`, add `localhost` too:
+   projects created since 28 April 2025 don't have it by default.
 4. Create a Firestore database in **production mode**.
 5. Open the database's Rules tab, replace everything there with the contents of
    `firestore.rules`, and publish.
@@ -119,7 +121,20 @@ Until this is done, the site shows the starter plan and nobody can sign in.
    `src/firebase/config.ts`, put it in place of the `null` in
    `const project: FirebaseOptions | null = null`. The config is public and safe
    to commit: the rules are what protect the plans.
-7. Push to `main`.
+7. Try signing in, saving and sharing with `npm run dev`. Then remove
+   `localhost` from the authorised domains again.
+8. Push to `main`.
 
 Publishing the site does **not** publish the rules. Whenever `firestore.rules`
 changes, repeat step 5.
+
+## If the app says it has reached its free limit
+
+The free plan limits how much is read and written in a day, and how much is
+stored. The Usage tab of Firestore in the Firebase console shows which limit it
+is.
+
+- **Reads or writes:** the count starts again every day, so wait until tomorrow.
+- **Storage:** this doesn't reset by itself. In the Data tab, look through
+  `plans` and `shares` for junk, such as many documents with the same
+  `ownerUid` that nobody here made, and delete it. Deleting can't be undone.
