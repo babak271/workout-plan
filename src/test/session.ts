@@ -3,8 +3,10 @@ import {act} from '@testing-library/react'
 import {type ReactNode, useSyncExternalStore} from 'react'
 import {vi} from 'vitest'
 import {ServiceError} from '../firebase/errors'
+import {keepingStore} from '../firebase/keeping_store'
 import type {useSession as realUseSession} from '../firebase/session'
 import type {PlanStore} from '../firebase/store'
+import {keepPlansOf} from '../lib/kept_plans'
 import {fingerprint} from '../lib/plan'
 import type {Plan, PlanContent} from '../types/plan'
 
@@ -14,7 +16,9 @@ let session: Session
 const listeners = new Set<() => void>()
 
 function set(status: Session['status'], store: PlanStore | null, uid: string | null) {
-    session = {...session, status, store, uid}
+    // as in auth.ts, which does nothing until it is known who is signed in
+    if (status === 'signedIn' || status === 'signedOut') keepPlansOf(uid)
+    session = {...session, status, store: store && uid !== null ? keepingStore(store, uid) : store, uid}
     listeners.forEach((notify) => notify())
 }
 
@@ -95,6 +99,7 @@ export function signInGives(store: PlanStore, uid = 'alice') {
 }
 
 export function resetSession() {
+    keepPlansOf(null)
     signIn.mockReset().mockResolvedValue(false)
     signOut.mockReset().mockResolvedValue(undefined)
     retry.mockReset()

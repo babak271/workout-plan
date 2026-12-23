@@ -12,6 +12,7 @@ import {errorMessage} from '../firebase/errors.ts'
 import {useSession} from '../firebase/session.tsx'
 import {usePlan} from '../firebase/usePlan.ts'
 import {dayColor} from '../lib/colors.ts'
+import {keepDrawings} from '../lib/keep_drawings.ts'
 import {lastPlanId} from '../lib/last_plan.ts'
 import {textDir} from '../lib/text_dir.ts'
 import {withTransition} from '../lib/transition.ts'
@@ -67,10 +68,12 @@ export function HomePage({onShow}: { onShow: (planId: string) => void }) {
 }
 
 function SavedPlan({plan}: { plan: Plan }) {
+    const {status} = useSession()
     const [sharing, setSharing] = useState(false)
+    useEffect(() => { void keepDrawings(plan) }, [plan])
     return (
         <>
-            <PlanView content={plan} showName action={<Button onClick={() => setSharing(true)}>Share</Button>}/>
+            <PlanView content={plan} showName action={<Button disabled={status !== 'signedIn'} onClick={() => setSharing(true)}>Share</Button>}/>
             {sharing && <ShareDialog planId={plan.id} onClose={() => setSharing(false)}/>}
         </>
     )

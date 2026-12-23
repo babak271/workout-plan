@@ -9,8 +9,10 @@ import {
     signOut as firebaseSignOut,
 } from 'firebase/auth'
 import {connectFirestoreEmulator, getFirestore} from 'firebase/firestore/lite'
+import {keepPlansOf} from '../lib/kept_plans'
 import {emulated, firebaseConfig} from './config'
 import {errorCode, ServiceError, TIMEOUT_MS, toServiceError} from './errors'
+import {keepingStore} from './keeping_store'
 import {createPlanStore, type PlanStore} from './store'
 
 if (!firebaseConfig) throw new Error('There is no Firebase project yet')
@@ -35,7 +37,9 @@ export const visitorStore = createPlanStore(visitorDb, null)
 export function onUser(callback: (uid: string | null, store: PlanStore) => void): () => void {
     return onAuthStateChanged(auth, (user) => {
         const uid = user?.uid ?? null
-        callback(uid, createPlanStore(db, uid))
+        keepPlansOf(uid)
+        const store = createPlanStore(db, uid)
+        callback(uid, uid === null ? store : keepingStore(store, uid))
     })
 }
 

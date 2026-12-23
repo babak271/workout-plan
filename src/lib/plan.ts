@@ -30,18 +30,35 @@ export function emptyPlan(): PlanContent {
     }
 }
 
+export const copyMovement = ({exercises}: Movement): Movement => ({
+    id: newId(),
+    exercises: exercises.map((exercise) => ({...exercise, id: newId()})),
+})
+
+export const copyDay = (day: Day): Day => ({...day, id: newId(), movements: day.movements.map(copyMovement)})
+
 export function copyContent(content: PlanContent): PlanContent {
     return {
         name: content.name,
         description: content.description,
-        days: content.days.map((day) => ({
-            ...day,
-            id: newId(),
-            movements: day.movements.map((movement) => ({
-                id: newId(),
-                exercises: movement.exercises.map((exercise) => ({...exercise, id: newId()})),
-            })),
-        })),
+        days: content.days.map(copyDay),
+    }
+}
+
+/** The name with the next number that is not taken: "Push" gives "Push 2", and "Week 1" gives "Week 2". */
+export function copyName(name: string, taken: string[]): string {
+    const [, before, digits] = /^(.*\s)?([0-9]{1,6}|[۰-۹]{1,6})$/su.exec(name.trim()) ?? []
+    const persian = digits !== undefined && digits >= '۰'
+    const write = (number: number) => persian
+        ? String(number).replace(/[0-9]/g, (digit) => '۰۱۲۳۴۵۶۷۸۹'[Number(digit)])
+        : String(number)
+    const base = digits === undefined ? `${name.trim()} ` : before ?? ''
+    let number = digits === undefined ? 2
+        : Number(digits.replace(/[۰-۹]/g, (digit) => String('۰۱۲۳۴۵۶۷۸۹'.indexOf(digit)))) + 1
+    for (; ; number++) {
+        const written = write(number)
+        const copy = base.slice(0, LIMITS.name - written.length) + written
+        if (!taken.includes(copy)) return copy
     }
 }
 

@@ -960,3 +960,31 @@ describe('after the browser has discarded the page', () => {
         expect((await save(store)).name).toBe('Mine!')
     })
 })
+
+describe('duplicating', () => {
+    test('a day comes after the original, open, with the next number', async () => {
+        const store = await edit()
+        await click('Duplicate Day 1')
+        expect(field('Day name').value).toBe('Day 3')
+        const saved = await save(store)
+        expect(saved.days.map(({name}) => name)).toEqual(['Day 1', 'Day 3', 'Day 2'])
+        expect(names(saved)).toEqual([[['Squat'], ['Fly', 'Dip']], [['Squat'], ['Fly', 'Dip']], [['Run']]])
+        const ids = saved.days.flatMap((d) => [d.id, ...d.movements.flatMap((m) => [m.id, ...m.exercises.map((e) => e.id)])])
+        expect(new Set(ids).size).toBe(ids.length)
+    })
+
+    test('a movement comes after the original, open and focused', async () => {
+        const store = await edit()
+        await click('Duplicate movement 1')
+        expect(focused()).toBe('Movement 2')
+        await fill(field('Exercise name'), 'Lunge')
+        expect(names(await save(store))[0]).toEqual([['Squat'], ['Lunge'], ['Fly', 'Dip']])
+    })
+
+    test('stops at the largest number of days', async () => {
+        const plan = mine()
+        plan.days = Array.from({length: 14}, (_, i) => ({id: `x${i}`, name: `Day ${i + 1}`, info: '', movements: []}))
+        await edit(plan)
+        expect(button('Duplicate Day 1').disabled).toBe(true)
+    })
+})

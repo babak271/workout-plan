@@ -1,8 +1,9 @@
-import {act, render, screen, waitFor, within} from '@testing-library/react'
+import {act, cleanup, render, screen, waitFor, within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 import App from '../App'
 import {ServiceError} from '../firebase/errors'
+import {FRESH_MS} from '../lib/kept_plans'
 import {loadLibrary} from '../lib/library'
 import {starter} from '../starter'
 import {memoryStore, resetSession, retry, setSession, signIn, signInGives} from '../test/session'
@@ -252,5 +253,120 @@ describe('My plans', () => {
         await userEvent.click(button('Delete'))
         expect((await screen.findByRole('alert')).textContent).toMatch(UNREACHABLE)
         expect(screen.getByRole('link', {name: /Mine/})).toBeTruthy()
+    })
+})
+
+describe('plans kept on this device', () => {
+    const visit = async (hash: string) => {
+        cleanup()
+        open(hash)
+        await act(async () => {})
+    }
+
+    test('open without asking again, until Refresh', async () => {
+        const store = memoryStore([plan('a', 'Mine')])
+        setSession('signedIn', store)
+        open('#/plans')
+        await screen.findByRole('link', {name: /Mine/})
+
+        await visit('#/plan/a')
+        expect(heading()).toBe('Mine day')
+        await visit('#/')
+        expect(heading()).toBe('Mine day')
+        await visit('#/plans')
+        expect(store.list).toHaveBeenCalledTimes(1)
+        expect(store.get).not.toHaveBeenCalled()
+
+        store.saved.set('a', plan('a', 'Changed'))
+        await userEvent.click(button('Refresh'))
+        expect(await screen.findByRole('link', {name: /Changed/})).toBeTruthy()
+        store.saved.set('a', plan('a', 'Again'))
+        await userEvent.click(button('Refresh'))
+        expect(await screen.findByRole('link', {name: /Again/})).toBeTruthy()
+        expect(store.list).toHaveBeenCalledTimes(3)
+    })
+
+    test('the editor starts from the plan as it is stored now', async () => {
+        const store = memoryStore([plan('a', 'Mine')])
+        setSession('signedIn', store)
+        await visit('#/plan/a')
+        store.saved.set('a', plan('a', 'Changed'))
+        await visit('#/edit/a')
+        expect(screen.getByRole<HTMLInputElement>('textbox', {name: 'Plan name'}).value).toBe('Changed')
+    })
+
+    test.each(['loading', 'unavailable'] as const)('open while the service is %s, but cannot be changed', async (status) => {
+        setSession('signedIn', memoryStore([plan('a', 'Mine')]))
+        await visit('#/plans')
+        await visit('#/plan/a')
+        setSession(status)
+        await visit('#/')
+        expect(heading()).toBe('Mine day')
+        expect(button('Share').disabled).toBe(true)
+        expect(screen.queryByRole('alert')).toBeNull()
+
+        await visit('#/plans')
+        expect(screen.getByRole('link', {name: /Mine/})).toBeTruthy()
+        expect(button('New plan').disabled).toBe(true)
+        expect(button('Delete Mine').disabled).toBe(true)
+    })
+
+    test('old ones are shown while they are read again, and stay if that fails', async () => {
+        vi.useFakeTimers({toFake: ['Date']})
+        try {
+            const store = memoryStore([plan('a', 'Mine')])
+            setSession('signedIn', store)
+            await visit('#/plans')
+            vi.setSystemTime(Date.now() + FRESH_MS)
+            store.get.mockRejectedValueOnce(unreachable())
+            await visit('#/plan/a')
+            expect(store.get).toHaveBeenCalledTimes(1)
+            expect(heading()).toBe('Mine day')
+
+            store.list.mockRejectedValueOnce(unreachable())
+            await visit('#/plans')
+            expect(screen.getByRole('alert').textContent).toMatch(UNREACHABLE)
+            expect(screen.getByRole('link', {name: /Mine/})).toBeTruthy()
+
+            store.saved.clear() // deleted on another device
+            await visit('#/plan/a')
+            expect(screen.getByText(/^We can't find this plan/)).toBeTruthy()
+        } finally {
+            vi.useRealTimers()
+        }
+    })
+
+    test('are gone after signing out, and not shown to someone else', async () => {
+        setSession('signedIn', memoryStore([plan('a', 'Mine')]))
+        await visit('#/plans')
+        setSession('signedIn', memoryStore(), 'bob')
+        await act(async () => {})
+        expect(screen.queryByRole('link', {name: /Mine/})).toBeNull()
+
+        setSession('signedIn', memoryStore([plan('a', 'Mine')]))
+        await visit('#/plans')
+        setSession('signedOut')
+        expect(screen.queryByRole('link', {name: /Mine/})).toBeNull()
+        setSession('unavailable')
+        expect(screen.queryByRole('link', {name: /Mine/})).toBeNull()
+    })
+})
+
+describe('Duplicate', () => {
+    test('saves a copy under the next name and opens it in the editor', async () => {
+        const store = memoryStore([plan('a', 'Week 1')])
+        setSession('signedIn', store)
+        open('#/plans')
+        store.save.mockRejectedValueOnce(unreachable())
+        await userEvent.click(await screen.findByRole('button', {name: 'Duplicate Week 1'}))
+        expect((await screen.findByRole('alert')).textContent).toMatch(UNREACHABLE)
+        await userEvent.click(button('Duplicate Week 1'))
+
+        expect((await screen.findByRole<HTMLInputElement>('textbox', {name: 'Plan name'})).value).toBe('Week 2')
+        const [first, second] = store.save.mock.calls
+        expect(second[0]).toBe(first[0]) // the retry cannot make a second copy
+        expect(second[0]).not.toBe('a')
+        expect(location.hash).toBe(`#/edit/${second[0]}`)
+        expect(store.saved.get('a')?.name).toBe('Week 1')
     })
 })
