@@ -1,7 +1,7 @@
 import {useState} from 'react'
 import classNames from 'classnames'
 import {exerciseProblems, replaceItem, tidyVideo} from '../lib/draft.ts'
-import {LIMITS} from '../lib/plan.ts'
+import {copyMovement, LIMITS} from '../lib/plan.ts'
 import {useLayout} from '../lib/useLayout.ts'
 import type {Exercise, Movement} from '../types/plan.ts'
 import Button from './button.tsx'
@@ -22,7 +22,8 @@ interface MovementEditorProps {
     /** all movements of the day */
     movements: Movement[]
     index: number
-    onChange: (movements: Movement[]) => void
+    /** `openId` is the movement to have open afterwards */
+    onChange: (movements: Movement[], openId?: string) => void
     /** show what is missing or wrong */
     checked: boolean
     addMovementId: string
@@ -80,6 +81,8 @@ export default function MovementEditor(
                     name={name}
                     loses={exercises.length > 0 ? 'Its exercises will be removed too.' : undefined}
                     emptyFocusId={addMovementId}
+                    copy={copyMovement}
+                    max={LIMITS.movements}
                 />
             </div>
             {exercises.map((exercise, i) => (

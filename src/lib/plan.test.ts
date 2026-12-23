@@ -1,6 +1,6 @@
 import {describe, expect, test, vi} from 'vitest'
 import type {Exercise, PlanContent} from '../types/plan'
-import {copyContent, emptyPlan, fingerprint, LIMITS, move, newId, parseContent, parseDraft} from './plan'
+import {copyContent, copyName, emptyPlan, fingerprint, LIMITS, move, newId, parseContent, parseDraft} from './plan'
 
 const exercise = (over: Partial<Exercise> = {}): Exercise => ({
     id: newId(),
@@ -167,5 +167,25 @@ describe('move', () => {
 
     test.each([[0, 3], [0, -1], [3, 0], [-1, 0]])('leaves the list alone for %i to %i', (from, to) => {
         expect(move(list, from, to)).toEqual(list)
+    })
+})
+
+describe('copyName', () => {
+    test.each([
+        ['Push', [], 'Push 2'],
+        ['Push', ['Push', 'Push 2'], 'Push 3'],
+        ['Week 1', ['Week 1'], 'Week 2'],
+        ['Day 1', ['Day 1', 'Day 2'], 'Day 3'],
+        ['روز ۹', [], 'روز ۱۰'],
+        ['5x5', [], '5x5 2'],
+        ['7', [], '8'],
+    ])('%s, with %j taken, gives %s', (name, taken, copy) => {
+        expect(copyName(name, taken)).toBe(copy)
+    })
+
+    test('stays within the longest name', () => {
+        const copy = copyName('x'.repeat(LIMITS.name), [])
+        expect(copy).toHaveLength(LIMITS.name)
+        expect(copy.endsWith('2')).toBe(true)
     })
 })

@@ -6,7 +6,7 @@ import {textDir} from '../lib/text_dir.ts'
 import type {Plan} from '../types/plan.ts'
 import {LibraryDrawing} from './drawing.tsx'
 
-/** A plan in a list, as a cover that opens it. `action` is a button on it. */
+/** A plan in a list, as a cover that opens it. `action` is one or two buttons on it. */
 export default function PlanCover({plan, action}: { plan: Plan, action: ReactNode }) {
     const {id, name, description, days} = plan
     const libraryId = days.flatMap(({movements}) => movements).flatMap(({exercises}) => exercises)
@@ -26,7 +26,7 @@ export default function PlanCover({plan, action}: { plan: Plan, action: ReactNod
                     <span dir="auto" className={`display block ${name.length <= 24 ? 'text-[1.75rem]' : 'text-[1.25rem]'}`}>{name}</span>
                     <span dir="auto" className="block text-[0.9375rem] leading-snug empty:hidden">{description}</span>
                 </span>
-                <span className="flex flex-col gap-1.5 pe-12">
+                <span className="flex flex-col gap-1.5 pe-24">
                     <span className="flex flex-wrap gap-1.5">
                         {days.map((day, index) => (
                             <span key={day.id} className="h-4 w-4 rounded-full border-2 border-ink" style={{backgroundColor: dayColor(index)}}/>
@@ -42,7 +42,7 @@ export default function PlanCover({plan, action}: { plan: Plan, action: ReactNod
                     <LibraryDrawing libraryId={libraryId} decorative className="h-full w-full"/>
                 </span>
             )}
-            <div className="absolute end-2.5 bottom-2.5">{action}</div>
+            <div className="absolute end-2.5 bottom-2.5 flex gap-1.5">{action}</div>
         </li>
     )
 }

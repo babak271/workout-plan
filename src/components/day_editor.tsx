@@ -2,7 +2,7 @@ import type {ReactNode} from 'react'
 import {flushSync} from 'react-dom'
 import classNames from 'classnames'
 import {dayTitle, hasExercises, movementHasProblems, newMovement, replaceItem} from '../lib/draft.ts'
-import {LIMITS} from '../lib/plan.ts'
+import {copyDay, copyName, LIMITS} from '../lib/plan.ts'
 import {splitRepeat} from '../lib/repeat.ts'
 import type {Day, Movement} from '../types/plan.ts'
 import Button from './button.tsx'
@@ -17,7 +17,8 @@ interface DayEditorProps {
     /** all days of the plan */
     days: Day[]
     index: number
-    onChange: (days: Day[]) => void
+    /** `openId` is the day to have open afterwards */
+    onChange: (days: Day[], openId?: string) => void
     onSelect: (dayId: string) => void
     addDay: ReactNode
     openMovementId: string | null
@@ -38,6 +39,12 @@ export default function DayEditor(
     const {id, name, info, movements} = day
     const title = dayTitle(day, index)
     const set = (fields: Partial<Day>) => onChange(replaceItem(days, {...day, ...fields}))
+
+    // a day without a name is called by its number, also as a copy
+    const copyNamedDay = (day: Day): Day => ({
+        ...copyDay(day),
+        name: day.name.trim() && copyName(day.name, days.map((other) => other.name)),
+    })
 
     const addMovement = () => {
         const movement = newMovement()
@@ -64,6 +71,8 @@ export default function DayEditor(
                         name={title}
                         loses={hasExercises(movements) ? 'Its exercises will be removed too.' : undefined}
                         emptyFocusId={focusIds.addDay}
+                        copy={copyNamedDay}
+                        max={LIMITS.days}
                     />
                 </div>
             </div>

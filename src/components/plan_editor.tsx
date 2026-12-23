@@ -76,10 +76,9 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
         setOpenDayId(next?.id ?? null)
         openMovement(next?.movements[0]?.id ?? null)
     }
-    const setDays = (next: Day[]) => {
+    const setDays = (next: Day[], openId = openAfter(days, next, day?.id ?? null)) => {
         set({days: next})
-        const nextId = openAfter(days, next, day?.id ?? null)
-        if (nextId !== day?.id) openDay(next.find(({id}) => id === nextId))
+        if (openId !== day?.id) openDay(next.find(({id}) => id === openId))
     }
     const setMovements = (next: Movement[], openId = openAfter(day.movements, next, movement?.id ?? null)) => {
         set({days: replaceItem(days, {...day, movements: next})})

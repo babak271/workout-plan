@@ -3,7 +3,7 @@ import Button from '../components/button.tsx'
 import {ErrorText, Notice, PageTitle, PlanNotice, SignInNotice} from '../components/notices.tsx'
 import PlanEditor from '../components/plan_editor.tsx'
 import {useSession} from '../firebase/session.tsx'
-import {useCopyStarter} from '../firebase/useCopyStarter.ts'
+import {useCopyPlan} from '../firebase/useCopyPlan.ts'
 import {usePerUser} from '../firebase/usePerUser.ts'
 import {usePlan} from '../firebase/usePlan.ts'
 import {emptyPlan, fingerprint, newId} from '../lib/plan.ts'
@@ -18,7 +18,7 @@ export default function EditorPage({id}: { id: string }) {
 
 function Editor({id, title}: { id: string, title: string }) {
     const {uid} = useSession()
-    const load = usePlan(id === 'new' ? null : id)
+    const load = usePlan(id === 'new' ? null : id, {latest: true})
     // the ID is made here, not on Save, so that saving again after a failure cannot give two plans
     const newPlan = usePerUser(() => ({id: newId(), content: emptyPlan()}))
     // once open it stays, also when the person is signed out, so that no edits are lost
@@ -41,7 +41,7 @@ function Editor({id, title}: { id: string, title: string }) {
 /** The starter cannot be changed itself. */
 function CopyStarter() {
     const {status} = useSession()
-    const {copyStarter, busy, message} = useCopyStarter({replace: true})
+    const {copyStarter, busy, message} = useCopyPlan({replace: true})
     // They signed in to get the copy. It has to wait for the store of the new session.
     const [pending, setPending] = useState(false)
 

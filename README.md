@@ -65,6 +65,20 @@ npm run emulators:stop
 `npm run lint` checks the code and `npm run build` checks the types and builds
 the site.
 
+## Without a connection
+
+The built site can be added to the Home Screen and opens without a connection.
+Plans are kept on the device until sign-out. They open from there, and Firestore
+is asked again only when they are more than an hour old (`FRESH_MS` in
+`src/lib/kept_plans.ts`), when someone edits or shares one, or on **Refresh** in
+My plans. Saving, sharing, shared links and videos need a connection.
+
+This part does not run in `npm run dev`. To try it, use `npm run build` and
+`npm run preview`; that uses the real project, unless `VITE_USE_EMULATORS=1` is
+set for the build.
+
+After publishing, people get the new version the second time they open the app.
+
 ## Remove the Docker image
 
 ```sh

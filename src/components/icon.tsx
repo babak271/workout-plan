@@ -9,6 +9,7 @@ const PATHS = {
     plus: 'M12 5v14M5 12h14',
     play: 'M8 5l11 7-11 7z',
     share: 'M12 15V4M7 8l5-5 5 5M5 13v7h14v-7',
+    copy: 'M9 9h11v11H9zM5 15H4V4h11v1',
     trash: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13',
     alert: 'M12 7v6M12 17v.01M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0z',
 }
