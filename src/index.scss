@@ -1,7 +1,7 @@
 @use "tailwindcss";
 
 :root {
-  font-family: "Roboto Condensed", sans-serif;
+  font-family: "Roboto Condensed Variable", sans-serif;
   font-optical-sizing: auto;
   font-weight: 400;
   font-style: normal;
@@ -15,4 +15,7 @@
   /* Custom colors */
   --color-primary: #DB2777;
   --color-secondary: #9CA3AF;
+
+  /* keeps what gets the focus clear of the bar at the top and the footer */
+  scroll-padding: 5rem 0 8rem;
 }
