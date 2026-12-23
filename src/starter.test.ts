@@ -41,10 +41,10 @@ describe('the starter plan', () => {
         expect(raw).not.toContain('data:image')
     })
 
-    test('keeps the 18 videos, with their start times', () => {
+    test('keeps the 19 videos, with their start times', () => {
         const videos = exercises.flatMap((exercise) => exercise.video ?? [])
         expect(videos.every(isAllowedEmbed)).toBe(true)
-        expect(videos.filter((url) => url.includes('youtube.com'))).toHaveLength(10)
+        expect(videos.filter((url) => url.includes('youtube.com'))).toHaveLength(11)
         expect(videos.filter((url) => url.includes('aparat.com'))).toHaveLength(8)
         expect(videos.filter((url) => url.includes('?start='))).toEqual([
             'https://www.youtube.com/embed/9PLazQW3A_c?start=85',

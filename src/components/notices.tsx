@@ -5,16 +5,22 @@ import {useSession} from '../firebase/session.tsx'
 import {useSignIn} from '../firebase/useSignIn.ts'
 import type {Load} from '../lib/useLoad.ts'
 import Button from './button.tsx'
+import Icon from './icon.tsx'
 
 export function Notice({children}: { children: ReactNode }) {
-    return <div className="flex flex-col items-center gap-3 px-4 py-4 text-center text-sm text-gray-600">{children}</div>
+    return <div className="flex flex-col items-start gap-4 px-5 py-4 text-base">{children}</div>
 }
 
 export const PageTitle = ({children, ref}: { children: string, ref?: Ref<HTMLHeadingElement> }) => (
-    <h1 ref={ref} tabIndex={-1} dir="auto" className="px-2 pt-6 text-center break-words text-2xl font-medium text-gray-900 outline-none">{children}</h1>
+    <h1 ref={ref} tabIndex={-1} dir="auto" className="display px-5 pt-4 min-[1200px]:pt-7 text-[2.75rem] break-words xl:text-[4rem] outline-none">{children}</h1>
 )
 
-export const ErrorText = ({children}: { children: string }) => <p role="alert" className="text-sm text-red-700">{children}</p>
+export const ErrorText = ({children}: { children: string }) => (
+    <div className="flex items-start gap-2 border-2 border-ink bg-white px-3 py-2 text-left text-[0.9375rem] font-semibold">
+        <Icon name="alert" className="h-5 w-5"/>
+        <p role="alert">{children}</p>
+    </div>
+)
 
 export function ErrorWithRetry({message, onRetry}: { message: string, onRetry: () => void }) {
     return (
@@ -28,7 +34,7 @@ export function ErrorWithRetry({message, onRetry}: { message: string, onRetry: (
 export const Waiting = ({children}: { children: string }) => <Notice><p role="status">{children}</p></Notice>
 
 export const HomeLink = () => (
-    <a href="#/" className="flex min-h-11 items-center text-pink-700 underline">Go to the home page</a>
+    <a href="#/" className="flex min-h-11 items-center font-semibold underline">Go to the home page</a>
 )
 
 export const PlanNotFound = () => (

@@ -50,7 +50,7 @@ describe('a shared plan', () => {
         expect(title.nextElementSibling?.textContent).toBe('Three days at home')
         expect(title.nextElementSibling?.getAttribute('dir')).toBe('auto')
         expect(screen.getByRole('heading', {name: 'Legs', level: 2})).toBeTruthy()
-        expect(screen.getByTitle('Squat video').getAttribute('src')).toBe(video)
+        expect(main().getByRole('button', {name: 'Squat'})).toBeTruthy()
         expect(saveButton().disabled).toBe(false)
         expect(button('Edit').disabled).toBe(true)
         expect(main().queryByRole('button', {name: 'Share'})).toBeNull()
@@ -85,8 +85,10 @@ describe('a shared plan', () => {
         open()
         await waitFor(() => expect(screen.getAllByRole('heading').map((h) => h.textContent).slice(0, 2)).toEqual([html, html]))
         const page = screen.getByRole('main')
-        expect(page.querySelectorAll('img')).toHaveLength(0)
-        expect([...page.querySelectorAll('iframe')].map((frame) => frame.src)).toEqual([video])
+        expect([...page.querySelectorAll('img')].map((img) => img.src)).toEqual(['https://i.ytimg.com/vi/AQjvdYAM7Q8/mqdefault.jpg'])
+
+        await userEvent.click(within(main().getByRole('listitem')).getByRole('button'))
+        expect([...document.querySelectorAll('iframe')].map((frame) => frame.src)).toEqual([video])
     })
 
     test('without a name still has a heading', async () => {

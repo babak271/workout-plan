@@ -27,16 +27,16 @@ export default function TextField({label, error, id, ref, multiline, onChange, .
         'aria-invalid': error !== undefined,
         'aria-describedby': error === undefined ? undefined : errorId,
         className: classNames(
-            'min-h-11 w-full rounded-xl border bg-white px-3 py-2 text-base text-gray-900',
-            error === undefined ? 'border-slate-300' : 'border-red-700',
+            'min-h-12 w-full border-ink bg-white px-3 py-2 text-[1.0625rem]',
+            error === undefined ? 'border-2' : 'border-4',
         ),
         onChange: (event: { target: { value: string } }) => onChange(event.target.value),
     }
     return (
         <div>
-            <label htmlFor={fieldId} className="block pb-1 text-sm text-gray-600">{label}</label>
+            <label htmlFor={fieldId} className="block pb-1.5 text-sm font-semibold">{label}</label>
             {multiline ? <textarea rows={2} {...field}/> : <input ref={ref} type="text" {...field}/>}
-            {error !== undefined && <p id={errorId} role="alert" className="pt-1 text-sm text-red-700">{error}</p>}
+            {error !== undefined && <p id={errorId} role="alert" className="pt-1.5 text-sm font-bold">{error}</p>}
         </div>
     )
 }

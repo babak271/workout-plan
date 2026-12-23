@@ -46,7 +46,7 @@ function SharedPlan({content}: { content: PlanContent }) {
     return (
         <>
             <PageTitle>{content.name.trim() || 'Shared plan'}</PageTitle>
-            <p dir="auto" className="px-4 pt-1 text-center text-sm break-words text-gray-600 empty:hidden">{content.description}</p>
+            <p dir="auto" className="px-5 pt-2 break-words empty:hidden">{content.description}</p>
             <PlanView content={content} dayHeading="h2"/>
             <SaveBar content={content}/>
         </>
@@ -94,9 +94,9 @@ function SaveBar({content}: { content: PlanContent }) {
         ? {label: busy ? 'Saving…' : label, onClick: busy ? undefined : save, message}
         : signingIn
     return (
-        <div className="sticky bottom-16 z-9 flex flex-col items-center gap-2 border-t border-slate-200 bg-white px-4 py-2 text-center">
+        <div className="page-bg sticky bottom-16.5 z-9 flex flex-col gap-2 border-t-2 border-ink px-5 py-2.5 min-[1200px]:bottom-0">
             {button.message && <ErrorText>{button.message}</ErrorText>}
-            <Button primary className="w-full" disabled={!button.onClick} onClick={button.onClick}>{button.label}</Button>
+            <Button primary className="min-h-12 w-full" disabled={!button.onClick} onClick={button.onClick}>{button.label}</Button>
         </div>
     )
 }

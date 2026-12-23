@@ -1,17 +1,26 @@
 import {type ReactNode, useEffect, useState} from 'react'
+import classNames from 'classnames'
 import Button from '../components/button.tsx'
-import DayButtons from '../components/day_buttons.tsx'
-import ListItems from '../components/list_items.tsx'
+import DayPicker from '../components/day_picker.tsx'
+import Dialog from '../components/dialog.tsx'
+import MovementDetails from '../components/movement_details.tsx'
+import MovementList from '../components/movement_list.tsx'
 import {ErrorWithRetry, PlanNotice, SignInNotice, Waiting} from '../components/notices.tsx'
 import ShareDialog from '../components/share_dialog.tsx'
-import Title from '../components/title.tsx'
+import {hasPicture} from '../components/picture_of.ts'
 import {errorMessage} from '../firebase/errors.ts'
 import {useSession} from '../firebase/session.tsx'
 import {usePlan} from '../firebase/usePlan.ts'
+import {dayColor} from '../lib/colors.ts'
 import {lastPlanId} from '../lib/last_plan.ts'
+import {textDir} from '../lib/text_dir.ts'
+import {withTransition} from '../lib/transition.ts'
+import {useLayout} from '../lib/useLayout.ts'
+import {useOpenMovement} from '../lib/useOpenMovement.ts'
+import {usePageColor} from '../lib/usePageColor.ts'
 import {useRoute} from '../lib/useRoute.ts'
 import {starter} from '../starter.ts'
-import type {Plan, PlanContent} from '../types/plan.ts'
+import type {Day, Movement, Plan, PlanContent} from '../types/plan.ts'
 
 /** A stored plan */
 export function PlanPage({id}: { id: string }) {
@@ -36,20 +45,23 @@ export function HomePage({onShow}: { onShow: (planId: string) => void }) {
     useEffect(() => onShow(shownId), [onShow, shownId])
 
     if (plan) return <SavedPlan plan={plan}/>
+    const signIn = status !== 'signedIn' && (
+        <SignInNotice
+            label="Sign in to make your own"
+            needed={lastId !== null}
+            onSignedIn={() => go({page: 'plans'})}
+        />
+    )
     return (
         <>
-            {lastId !== null && (status === 'loading' || (status === 'signedIn' && load.state === 'loading')) ? (
-                <Waiting>Opening your last plan…</Waiting>
-            ) : status !== 'signedIn' ? (
-                <SignInNotice
-                    label="Sign in to make your own"
-                    needed={lastId !== null}
-                    onSignedIn={() => go({page: 'plans'})}
-                />
-            ) : load.state === 'failed' && (
-                <ErrorWithRetry message={errorMessage(load.error)} onRetry={load.retry}/>
-            )}
-            <PlanView content={starter}/>
+            {lastId === null ? null
+                : status === 'loading' || (status === 'signedIn' && load.state === 'loading')
+                ? <Waiting>Opening your last plan…</Waiting>
+                : signIn || (load.state === 'failed' && (
+                    <ErrorWithRetry message={errorMessage(load.error)} onRetry={load.retry}/>
+                ))}
+            <PlanView content={starter} showName/>
+            {lastId === null && signIn}
         </>
     )
 }
@@ -75,33 +87,89 @@ interface PlanViewProps {
 }
 
 /** A plan to follow, one day at a time */
-export function PlanView({content, showName = false, action, dayHeading}: PlanViewProps) {
+export function PlanView({content, showName = false, action, dayHeading: Heading = 'h1'}: PlanViewProps) {
+    const {days} = content
+    const layout = useLayout()
     const [dayId, setDayId] = useState<string>()
+    const {openId, open, close} = useOpenMovement(layout === 'phone')
     // the first day, also when the chosen one is gone
-    const day = content.days.find((d) => d.id === dayId) ?? content.days[0]
+    const index = Math.max(0, days.findIndex(({id}) => id === dayId))
+    const day: Day | undefined = days[index]
+    usePageColor(day && dayColor(index))
+
+    if (!day) {
+        return (
+            <div className="flex flex-col gap-4 px-5 py-4">
+                <PlanLine content={content} showName={showName} action={action}/>
+                <p>This plan has no days yet</p>
+            </div>
+        )
+    }
+
+    const movements = day.movements.filter(({exercises}) => exercises.length > 0)
+    const opened = movements.find(({id}) => id === openId)
+    const beside: Movement | undefined = opened
+        ?? movements.find(({exercises}) => exercises.some(hasPicture))
+        ?? movements[0]
+    const sideBySide = layout !== 'phone' && beside !== undefined
 
     return (
-        <div className="bg-slate-50">
-            {day ? (
-                <>
-                    <Title
-                        planName={showName ? content.name : undefined}
-                        name={day.name}
-                        Heading={dayHeading}
-                        info={day.info}
-                        dayCount={content.days.length}
-                        action={action}
-                    />
-                    <DayButtons days={content.days} currentDayId={day.id} onSelect={setDayId}/>
-                    <ListItems movements={day.movements}/>
-                </>
-            ) : (
-                <>
-                    <div className="flex justify-end px-2 pt-4 empty:hidden">{action}</div>
-                    {showName && <p dir="auto" className="px-2 text-center text-sm break-words text-gray-600">{content.name}</p>}
-                    <p className="py-8 text-center text-sm text-gray-600">This plan has no days yet</p>
-                </>
+        <div className={classNames({'grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)]': sideBySide})}>
+            <div className={classNames('@container', {'min-h-dvh border-r-2 border-ink': sideBySide})}>
+                <div className="px-5 pt-2 empty:hidden lg:pt-5">
+                    <PlanLine content={content} showName={showName} action={action}/>
+                </div>
+                <DayPicker
+                    days={days}
+                    currentDayId={day.id}
+                    onSelect={(id) => {
+                        if (id === day.id) return
+                        withTransition('day', () => {
+                            close()
+                            setDayId(id)
+                            document.documentElement.scrollTop = 0
+                        })
+                    }}
+                    title={<Heading dir="auto" className={`display min-w-0 break-words ${titleSize(day.name)}`}>{day.name}</Heading>}
+                />
+                <p dir="auto" className="px-5 pt-1 pb-4 text-[0.9375rem] break-words empty:pb-2">{day.info}</p>
+                <MovementList movements={movements} selectedId={sideBySide ? beside.id : undefined} onOpen={(id, picture) => sideBySide ? open(id) : withTransition('open', () => open(id), picture)}/>
+            </div>
+            {sideBySide ? (
+                <section
+                    key={beside.id}
+                    aria-label={movementName(beside)}
+                    className={classNames('sticky top-0 self-start overflow-y-auto bg-white pb-20 break-words', layout === 'desktop' ? 'h-dvh' : 'h-[calc(100dvh-66px)]')}
+                >
+                    <MovementDetails movement={beside}/>
+                </section>
+            ) : opened && (
+                <Dialog page title={movementName(opened)} onClose={close}>
+                    <MovementDetails movement={opened}/>
+                </Dialog>
             )}
+        </div>
+    )
+}
+
+const movementName = ({exercises}: Movement) => exercises.map(({name}) => name).join(' & ')
+
+/** In parts of the column's width, so that a short name fits beside the day numbers */
+const titleSize = (name: string) =>
+    name.length <= 5 ? 'text-[min(3.25rem,12.5cqw)] md:text-[min(3.25rem,11.5cqw)] lg:text-[min(4.5rem,15cqw)]'
+        : name.length <= 6 ? 'text-[min(2.5rem,10cqw)] lg:text-[min(3.25rem,11cqw)]'
+        : name.length <= 16 ? 'text-[2.5rem] lg:text-[3.25rem]' : 'text-[1.75rem] lg:text-[2.25rem]'
+
+/** What is above the day: the plan's name, its days and something to do with it */
+function PlanLine({content: {name, days}, showName, action}: PlanViewProps) {
+    const count = days.length
+    return (
+        <div dir={textDir(name)} className="flex flex-wrap items-center justify-between gap-3 text-[0.9375rem]">
+            <div className="flex min-w-0 flex-wrap gap-x-2 break-words">
+                {showName && <p dir="auto" className="min-w-0 font-semibold">{name}</p>}
+                {count > 0 && <p dir="ltr">{count} {count === 1 ? 'day' : 'days'}{count <= 7 && ' / week'}</p>}
+            </div>
+            {action}
         </div>
     )
 }

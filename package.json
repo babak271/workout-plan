@@ -17,7 +17,9 @@
   "description": "",
   "type": "module",
   "dependencies": {
-    "@fontsource-variable/roboto-condensed": "^5.3.1",
+    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/vazirmatn": "^5.3.1",
+    "@fontsource/lalezar": "^5.3.1",
     "@tailwindcss/postcss": "^4.1.4",
     "classnames": "^2.5.1",
     "firebase": "^13.5.1",

@@ -126,8 +126,8 @@ function Sharing({plan, store, stopping, setStopping}: SharingProps) {
     const canSend = 'share' in navigator
     return (
         <div ref={content} className="flex flex-col gap-3">
-            <p dir="auto" className="text-base text-gray-900">{plan.name}</p>
-            <p className="text-sm text-gray-800">
+            <p dir="auto" className="text-lg font-bold">{plan.name}</p>
+            <p>
                 {link
                     ? 'People with the link see the plan as it was when you last shared it. To share later edits, tap Update shared version.'
                     : 'People with the link will see the plan as it is now. Later edits aren\'t shared until you update the link.'}
@@ -135,7 +135,7 @@ function Sharing({plan, store, stopping, setStopping}: SharingProps) {
             {link && (
                 <>
                     <div>
-                        <label htmlFor={fieldId} className="block pb-1 text-sm text-gray-600">Link</label>
+                        <label htmlFor={fieldId} className="block pb-1.5 text-sm font-semibold">Link</label>
                         <input
                             ref={linkField}
                             id={fieldId}
@@ -143,7 +143,7 @@ function Sharing({plan, store, stopping, setStopping}: SharingProps) {
                             dir="ltr"
                             readOnly
                             value={link}
-                            className="min-h-11 w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-base text-gray-900"
+                            className="min-h-12 w-full border-2 border-ink bg-white px-3 py-2 text-base"
                             onFocus={(event) => event.target.select()}
                         />
                     </div>
@@ -156,7 +156,7 @@ function Sharing({plan, store, stopping, setStopping}: SharingProps) {
             {message && <ErrorText>{message}</ErrorText>}
             <div>
                 {/* always there, or screen readers miss what appears in it; in here it leaves no gap while empty */}
-                <p role="status" className="text-sm text-gray-800 not-empty:pb-3">{notice}</p>
+                <p role="status" className="font-semibold not-empty:pb-3">{notice}</p>
                 <div className="flex flex-wrap gap-2">
                     {/* the key makes it another button, so that the focus goes to the new link */}
                     <Button key={link ? 'update' : 'create'} primary={!link} disabled={busy} className="grow" onClick={share}>

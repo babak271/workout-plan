@@ -1,13 +1,22 @@
 import {useState} from 'react'
+import classNames from 'classnames'
 import {exerciseProblems, replaceItem, tidyVideo} from '../lib/draft.ts'
 import {LIMITS} from '../lib/plan.ts'
+import {useLayout} from '../lib/useLayout.ts'
 import type {Exercise, Movement} from '../types/plan.ts'
 import Button from './button.tsx'
-import {Drawing} from './drawing.tsx'
-import ExercisePicker from './exercise_picker.tsx'
+import {LibraryDrawing} from './drawing.tsx'
+import ExercisePicker, {type Search} from './exercise_picker.tsx'
 import {changeThenFocus, focusIds} from './focus.ts'
+import Icon from './icon.tsx'
 import ItemButtons from './item_buttons.tsx'
 import TextField from './text_field.tsx'
+
+/** The open library */
+export interface Picking extends Search {
+    /** the exercise to find a picture for, or 'new' to add one */
+    exerciseId: string
+}
 
 interface MovementEditorProps {
     /** all movements of the day */
@@ -17,14 +26,37 @@ interface MovementEditorProps {
     /** show what is missing or wrong */
     checked: boolean
     addMovementId: string
+    /** held outside, because a change of layout makes this component anew */
+    picking: Picking | null
+    onPicking: (picking: Picking | null) => void
 }
 
-export default function MovementEditor({movements, index, onChange, checked, addMovementId}: MovementEditorProps) {
-    const [picking, setPicking] = useState(false)
+/** The fields of a movement, or in their place the library, which covers the whole screen on a phone */
+export default function MovementEditor(
+    {movements, index, onChange, checked, addMovementId, picking, onPicking}: MovementEditorProps,
+) {
+    const phone = useLayout() === 'phone'
     const movement = movements[index]
     const {id, exercises} = movement
     const name = `movement ${index + 1}`
     const setExercises = (next: Exercise[]) => onChange(replaceItem(movements, {...movement, exercises: next}))
+
+    const current = exercises.find((exercise) => exercise.id === picking?.exerciseId)
+    const openerId = current ? focusIds.picture(current.id) : focusIds.addExercise(id)
+    const openPicker = (exerciseId: string) => onPicking({exerciseId, text: '', muscle: ''})
+    const picker = picking !== null && (
+        <ExercisePicker
+            current={current}
+            search={picking}
+            onSearch={(search) => onPicking({...picking, ...search})}
+            onClose={() => changeThenFocus(() => onPicking(null), openerId)}
+            onPick={(picked) => changeThenFocus(() => {
+                onPicking(null)
+                setExercises(current ? replaceItem(exercises, picked) : [...exercises, picked])
+            }, current ? openerId : focusIds.repeat(picked.id))}
+        />
+    )
+    if (picker && !phone) return picker
 
     return (
         <div
@@ -32,13 +64,13 @@ export default function MovementEditor({movements, index, onChange, checked, add
             role="group"
             aria-label={`Movement ${index + 1}`}
             tabIndex={-1}
-            className="rounded-xl border border-slate-100 bg-white p-3 shadow-sm shadow-slate-200"
+            className={classNames('flex flex-col gap-5 px-5 pt-2 pb-5 outline-none', phone ? 'bg-[color-mix(in_srgb,var(--page)_25%,white)]' : 'md:p-7')}
         >
-            <div className="flex items-center justify-between">
-                <p className="text-xs text-sky-600">
+            <div className="-me-3 flex flex-wrap items-center justify-between">
+                <p className="flex items-center gap-3 text-lg font-bold">
                     Movement {index + 1}
                     {exercises.length > 1 && (
-                        <span className="ml-4 rounded border border-gray-400/50 px-2 py-1 text-gray-700/60">Combo</span>
+                        <span className="rounded-full border-2 border-ink px-2.5 text-[0.8125rem] font-semibold">Combo</span>
                     )}
                 </p>
                 <ItemButtons
@@ -56,28 +88,22 @@ export default function MovementEditor({movements, index, onChange, checked, add
                     exercises={exercises}
                     index={i}
                     onChange={setExercises}
+                    onPickPicture={() => openPicker(exercise.id)}
                     checked={checked}
                     addId={focusIds.addExercise(id)}
                 />
             ))}
             <Button
                 id={focusIds.addExercise(id)}
-                className="w-full"
+                className="self-start"
                 aria-label={`Add exercise to ${name}`}
                 disabled={exercises.length >= LIMITS.exercises}
-                onClick={() => setPicking(true)}
+                onClick={() => openPicker('new')}
             >
-                Add exercise
+                <Icon name="plus" className="h-5 w-5"/>
+                {exercises.length > 0 ? 'Add exercise to make a combo' : 'Add exercise'}
             </Button>
-            {picking && (
-                <ExercisePicker
-                    onClose={() => setPicking(false)}
-                    onPick={(exercise) => changeThenFocus(() => {
-                        setPicking(false)
-                        setExercises([...exercises, exercise])
-                    }, focusIds.repeat(exercise.id))}
-                />
-            )}
+            {picker}
         </div>
     )
 }
@@ -87,12 +113,12 @@ interface ExerciseEditorProps {
     exercises: Exercise[]
     index: number
     onChange: (exercises: Exercise[]) => void
+    onPickPicture: () => void
     checked: boolean
     addId: string
 }
 
-function ExerciseEditor({exercises, index, onChange, checked, addId}: ExerciseEditorProps) {
-    const [picking, setPicking] = useState(false)
+function ExerciseEditor({exercises, index, onChange, onPickPicture, checked, addId}: ExerciseEditorProps) {
     const [leftVideo, setLeftVideo] = useState(false)
     const exercise = exercises[index]
     const {id, name, repeat, libraryId, video} = exercise
@@ -101,9 +127,9 @@ function ExerciseEditor({exercises, index, onChange, checked, addId}: ExerciseEd
     const set = (fields: Partial<Exercise>) => onChange(replaceItem(exercises, {...exercise, ...fields}))
 
     return (
-        <div id={id} role="group" aria-label={title} tabIndex={-1} className="mb-3 flex flex-col gap-2 border-b border-slate-100 pb-3">
-            <div className="flex items-center justify-between">
-                <p className="text-xs text-gray-600">Exercise {index + 1}</p>
+        <div id={id} role="group" aria-label={title} tabIndex={-1} className="flex flex-col gap-4 border-t-2 border-ink pt-2 outline-none">
+            <div className="-me-3 flex flex-wrap items-center justify-between">
+                <p className="font-semibold">Exercise {index + 1}</p>
                 <ItemButtons list={exercises} index={index} onChange={onChange} name={title} emptyFocusId={addId}/>
             </div>
             <TextField
@@ -136,25 +162,15 @@ function ExerciseEditor({exercises, index, onChange, checked, addId}: ExerciseEd
                 }}
             />
             <div className="flex flex-wrap items-center gap-3">
-                {libraryId && <Drawing libraryId={libraryId}/>}
+                {libraryId && <LibraryDrawing libraryId={libraryId} className="h-28 w-26"/>}
                 <Button
                     id={focusIds.picture(id)}
                     aria-label={libraryId ? `Change picture of ${title}` : `Add picture to ${title}`}
-                    onClick={() => setPicking(true)}
+                    onClick={onPickPicture}
                 >
                     {libraryId ? 'Change picture' : 'Add picture'}
                 </Button>
             </div>
-            {picking && (
-                <ExercisePicker
-                    current={exercise}
-                    onClose={() => setPicking(false)}
-                    onPick={(picked) => changeThenFocus(() => {
-                        setPicking(false)
-                        set(picked)
-                    }, focusIds.picture(id))}
-                />
-            )}
         </div>
     )
 }

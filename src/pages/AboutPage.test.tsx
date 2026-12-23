@@ -25,6 +25,7 @@ describe('the About page', () => {
         expect(href('Everkinetic')).toBe('https://github.com/everkinetic/data')
         expect(href('CC BY-SA 4.0')).toBe('https://creativecommons.org/licenses/by-sa/4.0/')
         expect(main().getByText('The drawings are unchanged.', {exact: false})).toBeTruthy()
+        expect(main().getByText(/shows them on coloured backgrounds/)).toBeTruthy()
         expect(main().getByText(/stored in Google Firebase.*unless you share a link/)).toBeTruthy()
     })
 
