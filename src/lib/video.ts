@@ -16,6 +16,12 @@ export function isAllowedEmbed(url: string): boolean {
     return EMBEDS.some((pattern) => pattern.test(url))
 }
 
+/** A picture of the video. Aparat has none that can be worked out from the link. */
+export function videoStill(embed: string): string | null {
+    const id = isAllowedEmbed(embed) && /^https:\/\/www\.youtube\.com\/embed\/([\w-]{11})/.exec(embed)?.[1]
+    return id ? `https://i.ytimg.com/vi/${id}/mqdefault.jpg` : null
+}
+
 /** `?start=85` for a link that starts at a given second (`start=85`, `t=85` or `t=85s`), else nothing */
 function startQuery(params: URLSearchParams): string {
     for (const name of ['start', 't']) {

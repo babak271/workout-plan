@@ -1,16 +1,22 @@
-import {useCallback, useEffect, useRef, useState} from 'react'
+import {type CSSProperties, useCallback, useEffect, useRef, useState} from 'react'
+import classNames from 'classnames'
 import {useSession} from '../firebase/session.tsx'
 import {useAttempt} from '../firebase/useAttempt.ts'
 import {useSignIn} from '../firebase/useSignIn.ts'
-import {dayHasProblems, finishDraft, newDay, planNameProblem} from '../lib/draft.ts'
+import {dayColor} from '../lib/colors.ts'
+import {dayHasProblems, finishDraft, movementHasProblems, newDay, openAfter, planNameProblem, replaceItem} from '../lib/draft.ts'
 import {rememberPlan} from '../lib/last_plan.ts'
 import {fingerprint, LIMITS, newId} from '../lib/plan.ts'
 import {forgetDraft, keepDraft, type StoredDraft} from '../lib/stored_draft.ts'
+import {useLayout} from '../lib/useLayout.ts'
+import {usePageColor} from '../lib/usePageColor.ts'
 import {useRoute, useUnsavedGuard} from '../lib/useRoute.ts'
-import type {PlanContent} from '../types/plan.ts'
+import type {Day, Movement, PlanContent} from '../types/plan.ts'
 import Button from './button.tsx'
 import DayEditor from './day_editor.tsx'
 import {changeThenFocus, focusIds} from './focus.ts'
+import MovementEditor from './movement_editor.tsx'
+import Icon from './icon.tsx'
 import {ErrorText} from './notices.tsx'
 import TextField from './text_field.tsx'
 
@@ -36,10 +42,12 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
     const [target, setTarget] = useState({id, known})
     // the fingerprint of what Save found instead
     const [conflict, setConflict] = useState<string | null>(null)
-    const [openDays, setOpenDays] = useState(() => content.days.slice(0, 1).map((day) => day.id))
+    // held here, so that a change of layout does not close anything
+    const [openDayId, setOpenDayId] = useState<string | null>(content.days[0]?.id ?? null)
+    const [openMovementId, setOpenMovementId] = useState<string | null>(content.days[0]?.movements[0]?.id ?? null)
     // how often Save found a problem; from the first time on, problems are shown
     const [refusals, setRefusals] = useState(0)
-    const form = useRef<HTMLFieldSetElement>(null)
+    const form = useRef<HTMLDivElement>(null)
     const saveButton = useRef<HTMLButtonElement>(null)
 
     const dirty = restored || draft !== content
@@ -47,6 +55,31 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
     const canSave = status === 'signedIn' && !someoneElse
     const checked = refusals > 0
     const set = (fields: Partial<PlanContent>) => setDraft({...draft, ...fields})
+
+    const {days} = draft
+    const layout = useLayout()
+    const sideBySide = layout !== 'phone'
+    const dayIndex = Math.max(0, days.findIndex((day) => day.id === openDayId))
+    const day: Day | undefined = days[dayIndex]
+    // beside the list there is always one open; below its row it can be closed
+    const movement: Movement | undefined = day?.movements.find((m) => m.id === openMovementId)
+        ?? (sideBySide ? day?.movements[0] : undefined)
+    const color = day && dayColor(dayIndex)
+    usePageColor(sideBySide ? color : undefined)
+
+    const openDay = (next: Day | undefined) => {
+        setOpenDayId(next?.id ?? null)
+        setOpenMovementId(next?.movements[0]?.id ?? null)
+    }
+    const setDays = (next: Day[]) => {
+        set({days: next})
+        const nextId = openAfter(days, next, day?.id ?? null)
+        if (nextId !== day?.id) openDay(next.find(({id}) => id === nextId))
+    }
+    const setMovements = (next: Movement[], openId = openAfter(day.movements, next, movement?.id ?? null)) => {
+        set({days: replaceItem(days, {...day, movements: next})})
+        setOpenMovementId(openId)
+    }
 
     const forget = useCallback(() => forgetDraft(ownerUid, page), [ownerUid, page])
     useUnsavedGuard(dirty, forget)
@@ -71,8 +104,11 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
     const save = ({id, known} = target) => {
         const finished = finishDraft(draft)
         if (!finished) {
-            const wrong = draft.days.filter(dayHasProblems).map((day) => day.id)
-            setOpenDays([...openDays, ...wrong])
+            const wrong = days.find(dayHasProblems)
+            if (wrong) {
+                setOpenDayId(wrong.id)
+                setOpenMovementId(wrong.movements.find(movementHasProblems)!.id)
+            }
             setRefusals(refusals + 1)
             return
         }
@@ -93,77 +129,115 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
     }
 
     const addDay = () => {
-        const day = newDay(draft.days)
+        const added = newDay(days)
         changeThenFocus(() => {
-            set({days: [...draft.days, day]})
-            setOpenDays([...openDays, day.id])
-        }, focusIds.dayName(day.id))
+            set({days: [...days, added]})
+            openDay(added)
+        }, focusIds.dayName(added.id))
     }
 
-    const toggleDay = (dayId: string) =>
-        setOpenDays(openDays.includes(dayId) ? openDays.filter((open) => open !== dayId) : [...openDays, dayId])
+    const addDayButton = (
+        <Button id={focusIds.addDay} disabled={days.length >= LIMITS.days} onClick={addDay}>
+            <Icon name="plus" className="h-5 w-5"/>
+            Add day
+        </Button>
+    )
+    const editor = movement && (
+        <MovementEditor
+            // a refused Save closes the library, which would hide what is wrong
+            key={`${movement.id} ${refusals}`}
+            movements={day.movements}
+            index={day.movements.indexOf(movement)}
+            onChange={setMovements}
+            checked={checked}
+            addMovementId={focusIds.addMovement(day.id)}
+        />
+    )
 
     return (
-        <div className="px-2">
-            <div className="sticky top-0 z-9 -mx-2 mb-3 bg-white px-4 py-2 shadow-sm">
-                <div className="flex items-center justify-between gap-3">
-                    <h1 className="text-2xl font-medium text-gray-900">{target.id === page ? 'Edit plan' : 'New plan'}</h1>
-                    {status !== 'signedIn'
-                        ? <Button primary disabled={!signingIn.onClick} onClick={signingIn.onClick}>{signingIn.label}</Button>
-                        : someoneElse
-                        ? <Button primary onClick={() => run(signOut)}>Sign out to switch</Button>
-                        : <Button ref={saveButton} primary disabled={saving} onClick={() => save()}>{saving ? 'Saving…' : 'Save'}</Button>}
+        <div
+            ref={form}
+            className={classNames({'grid min-h-dvh grid-cols-[minmax(0,5fr)_minmax(0,6fr)]': sideBySide})}
+        >
+            <div className={classNames('@container', {'border-r-2 border-ink': sideBySide})}>
+                <div className="page-bg sticky top-0 z-9 flex flex-col gap-2 border-b-2 border-ink px-5 py-3">
+                    <div className="flex flex-wrap items-center justify-between gap-3">
+                        <h1 className="display text-[1.75rem]">{target.id === page ? 'Edit plan' : 'New plan'}</h1>
+                        {status !== 'signedIn'
+                            ? <Button primary disabled={!signingIn.onClick} onClick={signingIn.onClick}>{signingIn.label}</Button>
+                            : someoneElse
+                            ? <Button primary onClick={() => run(signOut)}>Sign out to switch</Button>
+                            : <Button ref={saveButton} primary disabled={saving} onClick={() => save()}>{saving ? 'Saving…' : 'Save'}</Button>}
+                    </div>
+                    {someoneElse && dirty && (
+                        <ErrorText>These changes belong to another account. Sign in with that account to save them.</ErrorText>
+                    )}
+                    {/* always there, or screen readers miss what appears in it */}
+                    <p role="status" className="text-[0.9375rem] empty:-mt-2">
+                        {restored && draft === content && 'Your unsaved changes were restored.'}
+                    </p>
+                    {message && <ErrorText>{message}</ErrorText>}
+                    {canSave && conflict !== null && (
+                        <>
+                            <ErrorText>This plan was changed on another device.</ErrorText>
+                            <div className="flex flex-wrap gap-2">
+                                <Button className="grow" onClick={() => save({id: target.id, known: [conflict]})}>Replace it with mine</Button>
+                                <Button className="grow" onClick={() => save({id: newId(), known: []})}>Save mine as a new plan</Button>
+                            </div>
+                        </>
+                    )}
+                    {status !== 'signedIn' && signingIn.message && <ErrorText>{signingIn.message}</ErrorText>}
                 </div>
-                {someoneElse && dirty && (
-                    <ErrorText>These changes belong to another account. Sign in with that account to save them.</ErrorText>
-                )}
-                {/* always there, or screen readers miss what appears in it */}
-                <p role="status" className="text-sm text-gray-600">
-                    {restored && draft === content && 'Your unsaved changes were restored.'}
-                </p>
-                {message && <ErrorText>{message}</ErrorText>}
-                {canSave && conflict !== null && (
-                    <>
-                        <ErrorText>This plan was changed on another device.</ErrorText>
-                        <div className="flex flex-wrap gap-2 pt-2">
-                            <Button className="grow" onClick={() => save({id: target.id, known: [conflict]})}>Replace it with mine</Button>
-                            <Button className="grow" onClick={() => save({id: newId(), known: []})}>Save mine as a new plan</Button>
+                <fieldset disabled={saving} className="min-w-0">
+                    <div className="grid gap-4 px-5 pt-4 pb-5 @md:grid-cols-2">
+                        <TextField
+                            label="Plan name"
+                            value={draft.name}
+                            maxLength={LIMITS.name}
+                            error={checked ? planNameProblem(draft.name) : undefined}
+                            onChange={(name) => set({name})}
+                        />
+                        <TextField
+                            label="Plan description (optional)"
+                            value={draft.description}
+                            maxLength={LIMITS.info}
+                            multiline
+                            onChange={(description) => set({description})}
+                        />
+                    </div>
+                    {day ? (
+                        // on a phone only the day has its colour, and the page is white
+                        <div style={{'--page': color} as CSSProperties}>
+                            <DayEditor
+                                key={day.id}
+                                days={days}
+                                index={dayIndex}
+                                onChange={setDays}
+                                onSelect={(id) => openDay(days.find((other) => other.id === id))}
+                                addDay={addDayButton}
+                                openMovementId={movement?.id ?? null}
+                                onMovements={setMovements}
+                                onOpenMovement={setOpenMovementId}
+                                checked={checked}
+                                editor={sideBySide ? undefined : editor}
+                            />
                         </div>
-                    </>
-                )}
-                {status !== 'signedIn' && signingIn.message && <ErrorText>{signingIn.message}</ErrorText>}
+                    ) : (
+                        <div className="flex flex-col items-start gap-4 border-t-2 border-ink px-5 py-5">
+                            <p>This plan has no days yet</p>
+                            {addDayButton}
+                        </div>
+                    )}
+                </fieldset>
             </div>
-            <fieldset ref={form} disabled={saving} className="flex min-w-0 flex-col gap-3">
-                <TextField
-                    label="Plan name"
-                    value={draft.name}
-                    maxLength={LIMITS.name}
-                    error={checked ? planNameProblem(draft.name) : undefined}
-                    onChange={(name) => set({name})}
-                />
-                <TextField
-                    label="Plan description (optional)"
-                    value={draft.description}
-                    maxLength={LIMITS.info}
-                    multiline
-                    onChange={(description) => set({description})}
-                />
-                {draft.days.length === 0 && (
-                    <p className="py-4 text-center text-sm text-gray-600">This plan has no days yet</p>
-                )}
-                {draft.days.map((day, index) => (
-                    <DayEditor
-                        key={day.id}
-                        days={draft.days}
-                        index={index}
-                        onChange={(days) => set({days})}
-                        open={openDays.includes(day.id)}
-                        onToggle={() => toggleDay(day.id)}
-                        checked={checked}
-                    />
-                ))}
-                <Button id={focusIds.addDay} disabled={draft.days.length >= LIMITS.days} onClick={addDay}>Add day</Button>
-            </fieldset>
+            {sideBySide && (
+                <fieldset
+                    disabled={saving}
+                    className={classNames('sticky top-0 min-w-0 self-start overflow-y-auto bg-white', layout === 'desktop' ? 'h-dvh' : 'h-[calc(100dvh-66px)]')}
+                >
+                    {editor ?? <p className="p-7">No exercises yet</p>}
+                </fieldset>
+            )}
         </div>
     )
 }

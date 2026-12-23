@@ -3,6 +3,7 @@ import {removeItem} from '../lib/draft.ts'
 import {move} from '../lib/plan.ts'
 import ConfirmDialog from './confirm_dialog.tsx'
 import {changeThenFocus, focusIds} from './focus.ts'
+import Icon, {type IconName} from './icon.tsx'
 
 interface ItemButtonsProps<T> {
     list: T[]
@@ -38,20 +39,20 @@ export default function ItemButtons<T extends { id: string }>(
             <IconButton
                 id={upId}
                 label={`Move ${name} up`}
-                path="M12 19V5M5 12l7-7 7 7"
+                icon="up"
                 disabled={index === 0}
                 onClick={() => changeThenFocus(() => onChange(move(list, index, index - 1)), upId, downId)}
             />
             <IconButton
                 id={downId}
                 label={`Move ${name} down`}
-                path="M12 5v14M5 12l7 7 7-7"
+                icon="down"
                 disabled={index === list.length - 1}
                 onClick={() => changeThenFocus(() => onChange(move(list, index, index + 1)), downId, upId)}
             />
             <IconButton
                 label={`Remove ${name}`}
-                path="M6 6l12 12M18 6L6 18"
+                icon="close"
                 onClick={loses ? () => setAsking(true) : remove}
             />
             {asking && loses && (
@@ -70,24 +71,22 @@ export default function ItemButtons<T extends { id: string }>(
 interface IconButtonProps {
     id?: string
     label: string
-    path: string
+    icon: IconName
     disabled?: boolean
     onClick: () => void
 }
 
-function IconButton({id, label, path, disabled, onClick}: IconButtonProps) {
+function IconButton({id, label, icon, disabled, onClick}: IconButtonProps) {
     return (
         <button
             id={id}
             type="button"
             aria-label={label}
             disabled={disabled}
-            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl text-gray-600 disabled:cursor-default disabled:opacity-30"
+            className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full enabled:hover:bg-ink/10 disabled:cursor-default disabled:opacity-30"
             onClick={onClick}
         >
-            <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <path d={path}/>
-            </svg>
+            <Icon name={icon} className="h-5 w-5"/>
         </button>
     )
 }

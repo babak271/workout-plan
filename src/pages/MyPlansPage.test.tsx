@@ -3,11 +3,16 @@ import userEvent from '@testing-library/user-event'
 import {beforeEach, describe, expect, test, vi} from 'vitest'
 import App from '../App'
 import {ServiceError} from '../firebase/errors'
+import {loadLibrary} from '../lib/library'
 import {starter} from '../starter'
 import {memoryStore, resetSession, retry, setSession, signIn, signInGives} from '../test/session'
 import type {Plan} from '../types/plan'
 
 vi.mock('../firebase/session', () => import('../test/session'))
+vi.mock('../lib/library', async (importOriginal) => ({
+    ...await importOriginal<typeof import('../lib/library')>(),
+    loadLibrary: vi.fn().mockResolvedValue([]),
+}))
 
 const plan = (id: string, name: string): Plan => ({
     id, name, description: '', shareId: null,
@@ -153,6 +158,20 @@ describe('My plans', () => {
         open('#/plans')
         expect((await screen.findByRole('link', {name: /Mine/})).getAttribute('href')).toBe('#/plan/a')
         expect(screen.getByText('برنامه من').getAttribute('dir')).toBe('auto')
+    })
+
+    test('a cover shows the first drawing of the plan and its number of days', async () => {
+        vi.mocked(loadLibrary).mockResolvedValueOnce([
+            {id: '0001', title: 'Squat', primary: [], secondary: [], equipment: [], svg: ['svg/a.svg']},
+        ])
+        const mine = plan('a', 'Mine')
+        const exercise = {id: 'e', name: 'Squat', repeat: '', video: null}
+        mine.days[0].movements = [{id: 'm', exercises: [{...exercise, libraryId: null}, {...exercise, id: 'f', libraryId: '0001'}]}]
+        setSession('signedIn', memoryStore([mine]))
+        open('#/plans')
+        const cover = (await screen.findByRole('link', {name: /Mine/})).closest('li')!
+        await waitFor(() => expect(cover.querySelector('img')?.getAttribute('src')).toBe('/workout-plan/library/svg/a.svg'))
+        expect(within(cover).getByText('1 day')).toBeTruthy()
     })
 
     test('a list that fails to load can be retried', async () => {

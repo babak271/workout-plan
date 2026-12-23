@@ -1,5 +1,5 @@
 import {describe, expect, test} from 'vitest'
-import {isAllowedEmbed, parseVideoLink} from './video'
+import {isAllowedEmbed, parseVideoLink, videoStill} from './video'
 
 const YT = 'https://www.youtube.com/embed/AQjvdYAM7Q8'
 const AP = 'https://www.aparat.com/video/video/embed/videohash/b25kv00/vt/frame'
@@ -61,4 +61,17 @@ describe('isAllowedEmbed', () => {
         'javascript:alert(1)',
         '',
     ])('refuses %s', (url) => expect(isAllowedEmbed(url)).toBe(false))
+})
+
+describe('videoStill', () => {
+    test('is YouTube\'s picture of the video, whatever its start', () => {
+        const still = 'https://i.ytimg.com/vi/AQjvdYAM7Q8/mqdefault.jpg'
+        expect(videoStill('https://www.youtube.com/embed/AQjvdYAM7Q8')).toBe(still)
+        expect(videoStill('https://www.youtube.com/embed/AQjvdYAM7Q8?start=85')).toBe(still)
+    })
+
+    test('is not there for Aparat, or for anything that is not allowed', () => {
+        expect(videoStill('https://www.aparat.com/video/video/embed/videohash/b25kv00/vt/frame')).toBeNull()
+        expect(videoStill('https://example.com/embed/AQjvdYAM7Q8')).toBeNull()
+    })
 })

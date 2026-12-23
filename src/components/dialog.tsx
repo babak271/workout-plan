@@ -1,22 +1,23 @@
 import {type ReactNode, type RefObject, useEffect, useId, useRef} from 'react'
 import {createPortal} from 'react-dom'
 import classNames from 'classnames'
-import closeSvg from '../assets/close.svg'
+import {textDir} from '../lib/text_dir.ts'
+import Icon from './icon.tsx'
 
 interface DialogProps {
     title: string
     onClose: () => void
     /** gets the focus instead of the close button */
     initialFocus?: RefObject<HTMLElement | null>
-    /** as high as the screen, so that it does not jump when its content changes */
-    tall?: boolean
+    /** fills the screen and leaves showing the title to its content */
+    page?: boolean
     children: ReactNode
 }
 
 const CONTROLS = 'a[href], button:enabled, input:enabled, select:enabled, textarea:enabled'
 
 /** Covers the page. Closes on Escape and on a click outside, and gives the focus back. */
-export default function Dialog({title, onClose, initialFocus, tall = false, children}: DialogProps) {
+export default function Dialog({title, onClose, initialFocus, page = false, children}: DialogProps) {
     const panel = useRef<HTMLDivElement>(null)
     const closeButton = useRef<HTMLButtonElement>(null)
     const titleId = useId()
@@ -52,30 +53,31 @@ export default function Dialog({title, onClose, initialFocus, tall = false, chil
     // in the body, so that the footer and day tabs cannot cover it
     return createPortal(
         <div
-            className="fixed inset-0 z-60 flex cursor-pointer items-center justify-center bg-black/80 p-4"
+            className={classNames('fixed inset-0 z-60 flex cursor-pointer items-center justify-center bg-ink/70', {'p-4': !page})}
             onClick={(event) => event.target === event.currentTarget && onClose()}
         >
             <div
                 ref={panel}
                 role="dialog"
                 aria-modal="true"
-                aria-labelledby={titleId}
-                className={classNames(
-                    'max-h-full w-full max-w-md cursor-auto overflow-y-auto rounded-xl bg-white p-4 break-words',
-                    {'h-full': tall},
-                )}
+                aria-label={page ? title : undefined}
+                aria-labelledby={page ? undefined : titleId}
+                className={classNames('max-h-full w-full cursor-auto overflow-y-auto break-words', page ? 'h-full bg-white' : 'max-w-md border-2 border-ink bg-white px-5 pb-5')}
             >
-                <button
-                    ref={closeButton}
-                    type="button"
-                    aria-label="Close"
-                    className="sticky top-0 z-10 float-right ml-2 flex h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-slate-200 bg-white"
-                    onClick={onClose}
-                >
-                    <img src={closeSvg} alt="" className="h-6 w-6"/>
-                </button>
-                <h2 id={titleId} dir="auto" className="min-h-11 py-2 text-lg">{title}</h2>
-                <div className="clear-both pt-2">{children}</div>
+                {/* the title's direction decides on which side the close button is */}
+                <div dir={textDir(title)} className={classNames('sticky top-0 z-10 flex items-center justify-between gap-3 py-3', page ? 'page-bg px-5' : 'bg-white')}>
+                    {!page && <h2 id={titleId} dir="auto" className="min-w-0 text-xl leading-tight font-bold">{title}</h2>}
+                    <button
+                        ref={closeButton}
+                        type="button"
+                        aria-label="Close"
+                        className="flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-full border-2 border-ink hover:bg-ink/10"
+                        onClick={onClose}
+                    >
+                        <Icon name="close"/>
+                    </button>
+                </div>
+                {children}
             </div>
         </div>,
         document.body,

@@ -4,7 +4,7 @@
   "days": [
     {
       "id": "starter-1",
-      "name": "Day1",
+      "name": "Day 1",
       "info": "A balanced plan focusing on upper-body pulling and arm work.",
       "movements": [
         {
@@ -36,7 +36,7 @@
           "exercises": [
             {
               "id": "starter-1-3-1",
-              "name": "Rear Delt Standing Cable Cross + Reverse Grip Barbell",
+              "name": "Rear Delt Standing Cable Cross",
               "repeat": "4×10",
               "libraryId": null,
               "video": "https://www.youtube.com/embed/XsGVH-mxXbU"
@@ -67,14 +67,14 @@
           "exercises": [
             {
               "id": "starter-1-5-1",
-              "name": "Cable Rope Pull-Over + Rope Face-Pull (very slow eccentric)",
+              "name": "Cable Rope Pull-Over (very slow eccentric)",
               "repeat": "3×15",
               "libraryId": null,
               "video": "https://www.youtube.com/embed/9PLazQW3A_c?start=85"
             },
             {
               "id": "starter-1-5-2",
-              "name": "Cable Rope Pull-Over + Rope Face-Pull (very slow eccentric)",
+              "name": "Rope Face-Pull (very slow eccentric)",
               "repeat": "3×15",
               "libraryId": null,
               "video": "https://www.youtube.com/embed/GFB4LyQ3QxM"
@@ -121,7 +121,7 @@
     },
     {
       "id": "starter-2",
-      "name": "Day2",
+      "name": "Day 2",
       "info": "Upper body push & arm focus with supplemental core work.",
       "movements": [
         {
@@ -225,7 +225,7 @@
               "name": "Front Raises with Barbell",
               "repeat": "4×22",
               "libraryId": null,
-              "video": null
+              "video": "https://www.youtube.com/embed/LJcX054ijjk"
             },
             {
               "id": "starter-2-7-2",
@@ -252,7 +252,7 @@
     },
     {
       "id": "starter-3",
-      "name": "Day3",
+      "name": "Day 3",
       "info": "A lower-body dominant day focusing on quads, hamstrings, and core.",
       "movements": [
         {
@@ -260,7 +260,7 @@
           "exercises": [
             {
               "id": "starter-3-1-1",
-              "name": "Warm Up",
+              "name": "Warm-up",
               "repeat": "10 min",
               "libraryId": null,
               "video": null

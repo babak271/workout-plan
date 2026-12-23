@@ -15,7 +15,7 @@ export default function ConfirmDialog({title, message, confirmLabel, onConfirm, 
     const cancelButton = useRef<HTMLButtonElement>(null)
     return (
         <Dialog title={title} onClose={onCancel} initialFocus={cancelButton}>
-            <p className="text-sm text-gray-800">{message}</p>
+            <p className="text-base">{message}</p>
             <div className="mt-4 flex justify-end gap-2">
                 <Button ref={cancelButton} onClick={onCancel}>Cancel</Button>
                 <Button primary onClick={onConfirm}>{confirmLabel}</Button>

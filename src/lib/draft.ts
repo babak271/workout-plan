@@ -12,6 +12,13 @@ export const replaceItem = <T extends Item>(list: T[], item: T): T[] =>
 
 export const removeItem = <T extends Item>(list: T[], id: string): T[] => list.filter((item) => item.id !== id)
 
+/** The item that is open after a change of the list: the same one, or a neighbour if that was removed */
+export function openAfter<T extends Item>(before: T[], after: T[], openId: string | null): string | null {
+    if (openId === null || after.some(({id}) => id === openId)) return openId
+    const index = before.findIndex(({id}) => id === openId)
+    return after[Math.min(index, after.length - 1)]?.id ?? null
+}
+
 export function newDay(days: Day[]): Day {
     let number = days.length + 1
     while (days.some(({name}) => name === `Day ${number}`)) number++
@@ -47,8 +54,10 @@ export function exerciseProblems({name, video}: Exercise): { name?: string, vide
     }
 }
 
-export const dayHasProblems = ({movements}: Day): boolean =>
-    movements.some(({exercises}) => exercises.some((exercise) => Object.keys(exerciseProblems(exercise)).length > 0))
+export const movementHasProblems = ({exercises}: Movement): boolean =>
+    exercises.some((exercise) => Object.keys(exerciseProblems(exercise)).length > 0)
+
+export const dayHasProblems = ({movements}: Day): boolean => movements.some(movementHasProblems)
 
 /** The embed URL if the typed link is good, null if it is empty, else the text itself */
 export function tidyVideo(typed: string | null): string | null {

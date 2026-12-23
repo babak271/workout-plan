@@ -1,13 +1,14 @@
 import {useMemo, useRef, useState} from 'react'
 import Button from '../components/button.tsx'
 import ConfirmDialog from '../components/confirm_dialog.tsx'
+import Icon from '../components/icon.tsx'
 import {ErrorText, ErrorWithRetry, Notice, PageTitle, SignInNotice, Waiting} from '../components/notices.tsx'
+import PlanCover from '../components/plan_cover.tsx'
 import {errorMessage} from '../firebase/errors.ts'
 import {useSession} from '../firebase/session.tsx'
 import type {PlanStore} from '../firebase/store.ts'
 import {useAttempt} from '../firebase/useAttempt.ts'
 import {useCopyStarter} from '../firebase/useCopyStarter.ts'
-import {toHash} from '../lib/route.ts'
 import {useLoad} from '../lib/useLoad.ts'
 import {useRoute} from '../lib/useRoute.ts'
 import type {Plan} from '../types/plan.ts'
@@ -29,15 +30,15 @@ function MyPlans({store}: { store: PlanStore }) {
     const heading = useRef<HTMLHeadingElement>(null)
 
     return (
-        <div className="px-2">
+        <>
             <PageTitle ref={heading}>My plans</PageTitle>
-            <div className="flex flex-wrap justify-center gap-2 py-4">
-                <Button primary onClick={() => go({page: 'edit', id: 'new'})}>New plan</Button>
+            <div className="flex flex-wrap gap-2 px-5 py-4">
+                <Button primary onClick={() => go({page: 'edit', id: 'new'})}><Icon name="plus" className="h-5 w-5"/>New plan</Button>
                 <Button disabled={copying} onClick={copyStarter}>Copy the starter plan</Button>
             </div>
             {copyMessage && <Notice><ErrorText>{copyMessage}</ErrorText></Notice>}
             <PlanList store={store} onDeleted={() => heading.current?.focus()}/>
-        </div>
+        </>
     )
 }
 
@@ -64,25 +65,23 @@ function PlanList({store, onDeleted}: { store: PlanStore, onDeleted: () => void 
         <>
             {message && <Notice><ErrorText>{message}</ErrorText></Notice>}
             {plans.length === 0 && <Notice><p>No plans yet</p></Notice>}
-            <ul>
+            <ul className="grid grid-cols-[repeat(auto-fill,minmax(min(320px,100%),1fr))] gap-4 px-5 pb-6">
                 {plans.map((plan) => (
-                    <li key={plan.id} className="mb-3 flex items-center rounded-xl border border-slate-100 bg-white p-2 shadow-sm shadow-slate-200">
-                        <a href={toHash({page: 'plan', id: plan.id})} className="min-w-0 grow p-2 break-words">
-                            <span dir="auto" className="block text-lg text-gray-900">{plan.name}</span>
-                            <span dir="auto" className="block text-sm text-gray-600 empty:hidden">{plan.description}</span>
-                            <span className="text-xs text-pink-700">
-                                {plan.days.length} {plan.days.length === 1 ? 'day' : 'days'}
-                            </span>
-                        </a>
-                        <Button
-                            aria-label={`Delete ${plan.name}`}
-                            disabled={deleting}
-                            className="shrink-0"
-                            onClick={() => setAsking(plan)}
-                        >
-                            Delete
-                        </Button>
-                    </li>
+                    <PlanCover
+                        key={plan.id}
+                        plan={plan}
+                        action={
+                            <button
+                                type="button"
+                                aria-label={`Delete ${plan.name}`}
+                                disabled={deleting}
+                                className="flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border-2 border-ink bg-white hover:bg-ink hover:text-white disabled:opacity-50"
+                                onClick={() => setAsking(plan)}
+                            >
+                                <Icon name="trash" className="h-5 w-5"/>
+                            </button>
+                        }
+                    />
                 ))}
             </ul>
             {asking && (

@@ -5,14 +5,14 @@ interface ButtonProps extends ComponentProps<'button'> {
     primary?: boolean
 }
 
-/** A button of at least 44 px, filled pink when it is the main thing to do */
+/** A button of at least 44 px, filled when it is the main thing to do */
 export default function Button({primary = false, className, ...props}: ButtonProps) {
     return (
         <button
             type="button"
             className={classNames(
-                'min-h-11 cursor-pointer rounded-xl border px-4 py-2 text-sm disabled:cursor-default disabled:opacity-50',
-                primary ? 'border-pink-600 bg-pink-600 text-white' : 'border-slate-200 bg-white text-gray-900',
+                'inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-full border-2 border-ink px-4 py-1.5 text-[0.9375rem] leading-tight font-bold disabled:cursor-default disabled:opacity-50',
+                primary ? 'bg-ink text-white' : 'text-ink enabled:hover:bg-ink/10',
                 className,
             )}
             {...props}

@@ -146,15 +146,18 @@ describe('editing', () => {
     test('adds, moves and removes a day', async () => {
         const store = await edit()
         expect(button('Move Day 1 up').disabled).toBe(true)
+        await click('Day 2')
         expect(button('Move Day 2 down').disabled).toBe(true)
 
         await click('Add day')
-        expect(document.activeElement).toBe(screen.getAllByRole('textbox', {name: 'Day name'})[1])
+        expect(document.activeElement).toBe(field('Day name'))
+        expect(field('Day name').value).toBe('Day 3')
         await click('Move Day 3 up')
         expect(focused()).toBe('Move Day 3 up')
         await click('Move Day 3 up')
         expect(focused()).toBe('Move Day 3 down') // up is disabled at the top
 
+        await click('Day 2')
         await click('Remove Day 2') // it has an exercise
         const dialog = screen.getByRole('dialog', {name: 'Remove Day 2?'})
         await user.click(within(dialog).getByRole('button', {name: 'Cancel'}))
@@ -162,6 +165,7 @@ describe('editing', () => {
         await click('Remove Day 2')
         await click('Remove')
         expect(focused()).toBe('Day 1') // the day that is left in its place
+        expect(field('Day name').value).toBe('Day 1')
 
         expect((await save(store)).days.map((d) => d.name)).toEqual(['Day 3', 'Day 1'])
     })
@@ -187,7 +191,8 @@ describe('editing', () => {
         await click('Add movement')
         expect(document.activeElement).toBe(button('Add exercise to movement 3'))
 
-        await click('Remove movement 1') // Fly & Dip
+        await click('Fly & Dip')
+        await click('Remove movement 1')
         await user.click(within(screen.getByRole('dialog')).getByRole('button', {name: 'Remove'}))
         expect(focused()).toBe('Movement 1')
 
@@ -196,6 +201,7 @@ describe('editing', () => {
 
     test('moves and removes exercises inside a movement, without a question', async () => {
         const store = await edit()
+        await click('Fly & Dip')
         await click('Move Dip up')
         await click('Remove Fly')
         expect(screen.queryByRole('dialog')).toBeNull()
@@ -218,6 +224,87 @@ describe('editing', () => {
         expect(button('Add day').disabled).toBe(true)
         expect(button('Add exercise to movement 1').disabled).toBe(true)
         expect(button('Add movement').disabled).toBe(false)
+    })
+})
+
+describe('one thing at a time', () => {
+    test('choosing a day shows its fields in place of the other day\'s', async () => {
+        await edit()
+        expect(field('Exercise name').value).toBe('Squat')
+        await click('Day 2')
+        expect(button('Day 2').getAttribute('aria-pressed')).toBe('true')
+        expect(field('Day name').value).toBe('Day 2')
+        expect(field('Exercise name').value).toBe('Run')
+    })
+
+    test('opening a movement closes the other one, and a second tap closes it too', async () => {
+        await edit()
+        await click('Fly & Dip')
+        expect(button('Squat').getAttribute('aria-expanded')).toBe('false')
+        expect(screen.getAllByRole<HTMLInputElement>('textbox', {name: 'Exercise name'}).map((i) => i.value)).toEqual(['Fly', 'Dip'])
+        await click('Fly & Dip')
+        expect(screen.queryByRole('textbox', {name: 'Exercise name'})).toBeNull()
+    })
+
+    test('a mistake in a closed movement is marked, and Save opens it', async () => {
+        await edit()
+        await user.clear(field('Exercise name'))
+        await click('Fly & Dip')
+        await click('Save')
+        expect(document.activeElement).toBe(field('Exercise name'))
+        await click('Fly & Dip')
+        expect(button(/Movement 1.*To repair/)).toBeTruthy()
+    })
+})
+
+describe('on wider screens', () => {
+    let width = 1024
+    const listeners = new Set<() => void>()
+    const resize = (to: number) => act(() => {
+        width = to
+        listeners.forEach((listener) => listener())
+    })
+    beforeEach(() => {
+        width = 1024
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            get matches() { return width >= Number(/min-width: (\d+)px/.exec(query)?.[1] ?? Infinity) },
+            addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+            removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+        }))
+    })
+
+    test('what was typed and what is open stay when the layout changes', async () => {
+        const store = await edit()
+        await click('Fly & Dip')
+        await fill(screen.getAllByRole('textbox', {name: 'Sets and reps'})[0], '5×5')
+        for (const to of [375, 1440, 1024]) {
+            resize(to)
+            expect(screen.getAllByRole<HTMLInputElement>('textbox', {name: 'Sets and reps'})[0].value).toBe('5×5')
+        }
+        expect((await save(store)).days[0].movements[1].exercises[0].repeat).toBe('5×5')
+    })
+
+    test('the library opens in place of the fields, and Escape or a choice brings them back', async () => {
+        const store = await edit()
+        await click('Add exercise to movement 1')
+        expect(screen.queryByRole('dialog')).toBeNull()
+        const picker = within(screen.getByRole('region', {name: 'Add exercise'}))
+        expect(document.activeElement).toBe(picker.getByRole('textbox'))
+        await user.keyboard('{Escape}')
+        expect(document.activeElement).toBe(button('Add exercise to movement 1'))
+
+        await click('Add picture to Squat')
+        await user.click(await screen.findByRole('button', {name: /Barbell Squat/}))
+        expect(document.activeElement).toBe(button('Change picture of Squat'))
+        expect((await save(store)).days[0].movements[0].exercises).toEqual([exercise('e1', 'Squat', {libraryId: '0122'})])
+    })
+
+    test('Save shows a mistake that the open library hides', async () => {
+        await edit()
+        await user.clear(field('Exercise name'))
+        await click('Add exercise to movement 1')
+        await click('Save')
+        expect(document.activeElement).toBe(field('Exercise name'))
     })
 })
 
@@ -369,15 +456,15 @@ describe('checks before saving', () => {
 
     test('an unnamed exercise blocks Save, and its closed day opens', async () => {
         const store = await edit()
-        await click(/^Day 1/) // closes it
-        await click(/^Day 2/)
+        await click('Day 2')
         await user.clear(field('Exercise name'))
-        await click(/^Day 2/)
-        expect(screen.queryByRole('textbox', {name: 'Exercise name'})).toBeNull()
+        await click('Day 1')
+        expect(field('Exercise name').value).toBe('Squat')
 
         await click('Save')
         expect(screen.getByRole('alert').textContent).toBe('Give every exercise a name.')
         expect(document.activeElement).toBe(field('Exercise name'))
+        expect(field('Day name').value).toBe('Day 2')
         expect(store.save).not.toHaveBeenCalled()
     })
 })
