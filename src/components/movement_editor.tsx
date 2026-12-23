@@ -6,11 +6,17 @@ import {useLayout} from '../lib/useLayout.ts'
 import type {Exercise, Movement} from '../types/plan.ts'
 import Button from './button.tsx'
 import {LibraryDrawing} from './drawing.tsx'
-import ExercisePicker from './exercise_picker.tsx'
+import ExercisePicker, {type Search} from './exercise_picker.tsx'
 import {changeThenFocus, focusIds} from './focus.ts'
 import Icon from './icon.tsx'
 import ItemButtons from './item_buttons.tsx'
 import TextField from './text_field.tsx'
+
+/** The open library */
+export interface Picking extends Search {
+    /** the exercise to find a picture for, or 'new' to add one */
+    exerciseId: string
+}
 
 interface MovementEditorProps {
     /** all movements of the day */
@@ -20,26 +26,32 @@ interface MovementEditorProps {
     /** show what is missing or wrong */
     checked: boolean
     addMovementId: string
+    /** held outside, because a change of layout makes this component anew */
+    picking: Picking | null
+    onPicking: (picking: Picking | null) => void
 }
 
 /** The fields of a movement, or in their place the library, which covers the whole screen on a phone */
-export default function MovementEditor({movements, index, onChange, checked, addMovementId}: MovementEditorProps) {
-    /** the exercise to find a picture for, or 'new' to add one */
-    const [picking, setPicking] = useState<string | null>(null)
+export default function MovementEditor(
+    {movements, index, onChange, checked, addMovementId, picking, onPicking}: MovementEditorProps,
+) {
     const phone = useLayout() === 'phone'
     const movement = movements[index]
     const {id, exercises} = movement
     const name = `movement ${index + 1}`
     const setExercises = (next: Exercise[]) => onChange(replaceItem(movements, {...movement, exercises: next}))
 
-    const current = exercises.find((exercise) => exercise.id === picking)
+    const current = exercises.find((exercise) => exercise.id === picking?.exerciseId)
     const openerId = current ? focusIds.picture(current.id) : focusIds.addExercise(id)
+    const openPicker = (exerciseId: string) => onPicking({exerciseId, text: '', muscle: ''})
     const picker = picking !== null && (
         <ExercisePicker
             current={current}
-            onClose={() => changeThenFocus(() => setPicking(null), openerId)}
+            search={picking}
+            onSearch={(search) => onPicking({...picking, ...search})}
+            onClose={() => changeThenFocus(() => onPicking(null), openerId)}
             onPick={(picked) => changeThenFocus(() => {
-                setPicking(null)
+                onPicking(null)
                 setExercises(current ? replaceItem(exercises, picked) : [...exercises, picked])
             }, current ? openerId : focusIds.repeat(picked.id))}
         />
@@ -76,7 +88,7 @@ export default function MovementEditor({movements, index, onChange, checked, add
                     exercises={exercises}
                     index={i}
                     onChange={setExercises}
-                    onPickPicture={() => setPicking(exercise.id)}
+                    onPickPicture={() => openPicker(exercise.id)}
                     checked={checked}
                     addId={focusIds.addExercise(id)}
                 />
@@ -86,7 +98,7 @@ export default function MovementEditor({movements, index, onChange, checked, add
                 className="self-start"
                 aria-label={`Add exercise to ${name}`}
                 disabled={exercises.length >= LIMITS.exercises}
-                onClick={() => setPicking('new')}
+                onClick={() => openPicker('new')}
             >
                 <Icon name="plus" className="h-5 w-5"/>
                 {exercises.length > 0 ? 'Add exercise to make a combo' : 'Add exercise'}

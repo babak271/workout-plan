@@ -15,7 +15,7 @@ import type {Day, Movement, PlanContent} from '../types/plan.ts'
 import Button from './button.tsx'
 import DayEditor from './day_editor.tsx'
 import {changeThenFocus, focusIds} from './focus.ts'
-import MovementEditor from './movement_editor.tsx'
+import MovementEditor, {type Picking} from './movement_editor.tsx'
 import Icon from './icon.tsx'
 import {ErrorText} from './notices.tsx'
 import TextField from './text_field.tsx'
@@ -45,6 +45,7 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
     // held here, so that a change of layout does not close anything
     const [openDayId, setOpenDayId] = useState<string | null>(content.days[0]?.id ?? null)
     const [openMovementId, setOpenMovementId] = useState<string | null>(content.days[0]?.movements[0]?.id ?? null)
+    const [picking, setPicking] = useState<Picking | null>(null)
     // how often Save found a problem; from the first time on, problems are shown
     const [refusals, setRefusals] = useState(0)
     const form = useRef<HTMLDivElement>(null)
@@ -67,9 +68,13 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
     const color = day && dayColor(dayIndex)
     usePageColor(sideBySide ? color : undefined)
 
+    const openMovement = (id: string | null) => {
+        setOpenMovementId(id)
+        if (id !== movement?.id) setPicking(null)
+    }
     const openDay = (next: Day | undefined) => {
         setOpenDayId(next?.id ?? null)
-        setOpenMovementId(next?.movements[0]?.id ?? null)
+        openMovement(next?.movements[0]?.id ?? null)
     }
     const setDays = (next: Day[]) => {
         set({days: next})
@@ -78,7 +83,7 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
     }
     const setMovements = (next: Movement[], openId = openAfter(day.movements, next, movement?.id ?? null)) => {
         set({days: replaceItem(days, {...day, movements: next})})
-        setOpenMovementId(openId)
+        openMovement(openId)
     }
 
     const forget = useCallback(() => forgetDraft(ownerUid, page), [ownerUid, page])
@@ -109,6 +114,7 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
                 setOpenDayId(wrong.id)
                 setOpenMovementId(wrong.movements.find(movementHasProblems)!.id)
             }
+            setPicking(null) // the library would hide what is wrong
             setRefusals(refusals + 1)
             return
         }
@@ -144,13 +150,17 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
     )
     const editor = movement && (
         <MovementEditor
-            // a refused Save closes the library, which would hide what is wrong
-            key={`${movement.id} ${refusals}`}
+            key={movement.id}
             movements={day.movements}
             index={day.movements.indexOf(movement)}
             onChange={setMovements}
             checked={checked}
             addMovementId={focusIds.addMovement(day.id)}
+            picking={picking}
+            onPicking={(next) => {
+                setPicking(next)
+                setOpenMovementId(movement.id) // it may only be open because it is the first
+            }}
         />
     )
 
@@ -217,7 +227,7 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
                                 addDay={addDayButton}
                                 openMovementId={movement?.id ?? null}
                                 onMovements={setMovements}
-                                onOpenMovement={setOpenMovementId}
+                                onOpenMovement={openMovement}
                                 checked={checked}
                                 editor={sideBySide ? undefined : editor}
                             />

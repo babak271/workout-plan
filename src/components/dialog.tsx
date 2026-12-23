@@ -14,7 +14,7 @@ interface DialogProps {
     children: ReactNode
 }
 
-const CONTROLS = 'a[href], button:enabled, input:enabled, select:enabled, textarea:enabled'
+const CONTROLS = 'a[href], button:enabled, input:enabled, select:enabled, textarea:enabled, iframe'
 
 /** Covers the page. Closes on Escape and on a click outside, and gives the focus back. */
 export default function Dialog({title, onClose, initialFocus, page = false, children}: DialogProps) {
@@ -78,6 +78,8 @@ export default function Dialog({title, onClose, initialFocus, page = false, chil
                     </button>
                 </div>
                 {children}
+                {/* keys pressed in a video do not come here, so this catches the focus when it leaves the last one */}
+                <span tabIndex={0} onFocus={() => closeButton.current?.focus()}/>
             </div>
         </div>,
         document.body,

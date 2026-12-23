@@ -1,4 +1,4 @@
-import {fireEvent, render, screen, waitFor, within} from '@testing-library/react'
+import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 import App from '../App'
@@ -274,6 +274,41 @@ describe('an open exercise on a phone', () => {
         await waitFor(() => expect(history.state).toBeNull())
     })
 
+    test('is closed by the first Back after a reload that left an open one in the history', async () => {
+        history.replaceState(null, '', '#/plan/a')
+        history.pushState({movement: 'old'}, '')
+        await openIt(full)
+        history.back()
+        await closed()
+    })
+
+    test('is closed by Back after going forward to one that was closed', async () => {
+        history.replaceState(null, '', '#/plan/a')
+        await openIt(full)
+        await userEvent.click(screen.getByRole('button', {name: 'Close'}))
+        await waitFor(() => expect(history.state).toBeNull())
+        const arrived = new Promise((resolve) => window.addEventListener('popstate', resolve, {once: true}))
+        history.forward()
+        await act(async () => { await arrived })
+        await userEvent.click(within(screen.getByRole('listitem')).getByRole('button'))
+        history.back()
+        await closed()
+    })
+
+    test('lets the keyboard into its video, and back to its start afterwards', async () => {
+        await openIt(full)
+        const close = screen.getByRole('button', {name: 'Close'})
+        const video = screen.getByTitle('Squat video')
+        expect(fireEvent.keyDown(close, {key: 'Tab'})).toBe(true) // left to the browser
+        fireEvent.keyDown(close, {key: 'Tab', shiftKey: true})
+        expect(document.activeElement).toBe(video)
+        // what the browser goes to after the video
+        const after = [...screen.getByRole('dialog').querySelectorAll<HTMLElement>('[tabindex="0"]')].pop()!
+        expect(video.compareDocumentPosition(after) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+        act(() => after.focus())
+        expect(document.activeElement).toBe(close)
+    })
+
     test('takes focus, keeps it, and gives it back when closed with Escape', async () => {
         await openIt(exercise())
         const close = screen.getByRole('button', {name: 'Close'})
@@ -312,6 +347,30 @@ describe('on wider screens', () => {
         expect(screen.getByRole('button', {name: 'Warm-up'}).getAttribute('aria-current')).toBe('true')
         expect(screen.queryByRole('dialog')).toBeNull()
         expect(history.length).toBe(pages)
+    })
+
+    test('one that was chosen there and fills a narrower screen is closed by Back', async () => {
+        history.replaceState(null, '', '#/plan/a')
+        let width = 1024
+        const listeners = new Set<() => void>()
+        vi.stubGlobal('matchMedia', (query: string) => ({
+            get matches() { return width >= Number(/min-width: (\d+)px/.exec(query)?.[1] ?? Infinity) },
+            addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+            removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+        }))
+        const resize = (to: number) => act(() => {
+            width = to
+            listeners.forEach((listener) => listener())
+        })
+        render(<PlanView content={content}/>)
+        await userEvent.click(screen.getByRole('button', {name: 'Warm-up'}))
+        const pages = history.length
+        for (const to of [375, 1024, 375]) resize(to)
+        expect(screen.getByRole('dialog', {name: 'Warm-up'})).toBeTruthy()
+        expect(history.length).toBeLessThanOrEqual(pages + 1)
+        history.back()
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        expect(location.hash).toBe('#/plan/a')
     })
 
     test('a sidebar names the days and takes the place of the footer', async () => {

@@ -1,4 +1,4 @@
-import {useEffect, useRef, useState} from 'react'
+import {useEffect, useRef} from 'react'
 import classNames from 'classnames'
 import {pickExercise} from '../lib/draft.ts'
 import {drawingUrls, type LibraryExercise, loadLibrary, muscleLabel, searchLibrary} from '../lib/library.ts'
@@ -12,9 +12,17 @@ import Icon from './icon.tsx'
 import {ErrorWithRetry, Notice, Waiting} from './notices.tsx'
 import TextField from './text_field.tsx'
 
+/** What the library is searched for */
+export interface Search {
+    text: string
+    muscle: string
+}
+
 interface ExercisePickerProps {
     /** the exercise to find another drawing for; without it, picking makes a new one */
     current?: Exercise
+    search: Search
+    onSearch: (search: Search) => void
     onPick: (exercise: Exercise) => void
     onClose: () => void
 }
@@ -24,11 +32,10 @@ const NOTHING_YET: LibraryExercise[] = []
 const muscleNames = ({primary}: LibraryExercise) => [...new Set(primary.map(muscleLabel))]
 
 /** Picks an exercise from the library, or takes a typed name, which works without the library too. For `current`, only the picture. */
-export default function ExercisePicker({current, onPick, onClose}: ExercisePickerProps) {
+export default function ExercisePicker({current, search, onSearch, onPick, onClose}: ExercisePickerProps) {
     const load = useLoad(loadLibrary)
-    const [text, setText] = useState('')
-    const [muscle, setMuscle] = useState('')
-    const search = useRef<HTMLInputElement>(null)
+    const {text, muscle} = search
+    const searchField = useRef<HTMLInputElement>(null)
 
     const library = load.state === 'done' ? load.value : NOTHING_YET
     const muscles = [...new Set(library.flatMap(muscleNames))].sort()
@@ -38,18 +45,18 @@ export default function ExercisePicker({current, onPick, onClose}: ExercisePicke
     const title = current ? 'Choose a picture' : 'Add exercise'
     const phone = useLayout() === 'phone'
     useEffect(() => {
-        if (!phone) search.current?.focus() // the window does it on a phone
+        if (!phone) searchField.current?.focus() // the window does it on a phone
     }, [phone])
 
     const content = (
         <div className="flex flex-col gap-4">
             <div className="grid gap-4 lg:grid-cols-2">
                 <TextField
-                    ref={search}
+                    ref={searchField}
                     label={current ? 'Search' : 'Search or type a name'}
                     value={text}
                     maxLength={LIMITS.name}
-                    onChange={setText}
+                    onChange={(value) => onSearch({...search, text: value})}
                 />
                 {load.state === 'done' && (
                     <label>
@@ -57,7 +64,7 @@ export default function ExercisePicker({current, onPick, onClose}: ExercisePicke
                         <select
                             className="min-h-12 w-full border-2 border-ink bg-white px-3 text-[1.0625rem]"
                             value={muscle}
-                            onChange={(event) => setMuscle(event.target.value)}
+                            onChange={(event) => onSearch({...search, muscle: event.target.value})}
                         >
                             <option value="">All muscles</option>
                             {muscles.map((name) => <option key={name}>{name}</option>)}
@@ -110,7 +117,7 @@ export default function ExercisePicker({current, onPick, onClose}: ExercisePicke
 
     if (phone) {
         return (
-            <Dialog title={title} onClose={onClose} initialFocus={search} page>
+            <Dialog title={title} onClose={onClose} initialFocus={searchField} page>
                 <div className="flex flex-col gap-4 px-5 pb-8">
                     <h2 className="display text-[1.75rem]">{title}</h2>
                     {content}

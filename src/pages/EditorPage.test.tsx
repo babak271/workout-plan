@@ -299,6 +299,45 @@ describe('on wider screens', () => {
         expect((await save(store)).days[0].movements[0].exercises).toEqual([exercise('e1', 'Squat', {libraryId: '0122'})])
     })
 
+    test('the library stays open with its search when the layout changes', async () => {
+        const store = await edit()
+        await click('Fly & Dip')
+        await click('Add exercise to movement 2')
+        const search = () => field('Search or type a name')
+        await user.type(search(), 'squat')
+        await user.selectOptions(await screen.findByRole('combobox', {name: 'Muscle'}), 'Quads')
+        for (const to of [375, 1440, 375]) {
+            resize(to)
+            expect(search().value).toBe('squat')
+            expect((await screen.findByRole<HTMLSelectElement>('combobox', {name: 'Muscle'})).value).toBe('Quads')
+            expect(document.activeElement).toBe(search())
+        }
+        await user.click(screen.getByRole('button', {name: /Front Squat/}))
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(names(await save(store))[0]).toEqual([['Squat'], ['Fly', 'Dip', 'Front Squat']])
+    })
+
+    test('the library of a movement that was closed on a phone stays open too', async () => {
+        await edit()
+        resize(375)
+        await click('Squat') // closes it
+        resize(1024)
+        await click('Add exercise to movement 1')
+        resize(375)
+        expect(screen.getByRole('dialog', {name: 'Add exercise'})).toBeTruthy()
+    })
+
+    test('choosing another movement or day closes the library for good', async () => {
+        await edit()
+        for (const away of ['Fly & Dip', 'Day 2']) {
+            await click('Add exercise to movement 1')
+            await click(away)
+            expect(screen.queryByRole('region', {name: 'Add exercise'})).toBeNull()
+            await click(away === 'Day 2' ? 'Day 1' : 'Squat')
+            expect(screen.queryByRole('region', {name: 'Add exercise'})).toBeNull()
+        }
+    })
+
     test('Save shows a mistake that the open library hides', async () => {
         await edit()
         await user.clear(field('Exercise name'))
