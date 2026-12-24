@@ -21,7 +21,7 @@ export default function SharePage({shareId}: { shareId: string }) {
         [visitorStore, shareId],
     ))
 
-    if (load.state === 'done' && load.value) return <SharedPlan content={load.value}/>
+    if (load.state === 'done' && load.value) return <SharedPlan shareId={shareId} content={load.value}/>
     return (
         <>
             <PageTitle>Shared plan</PageTitle>
@@ -42,12 +42,12 @@ function Failure({error, onRetry}: { error: unknown, onRetry: () => void }) {
         : <ErrorWithRetry message={message} onRetry={onRetry}/>
 }
 
-function SharedPlan({content}: { content: PlanContent }) {
+function SharedPlan({shareId, content}: { shareId: string, content: PlanContent }) {
     return (
         <>
             <PageTitle>{content.name.trim() || 'Shared plan'}</PageTitle>
             <p dir="auto" className="px-5 pt-2 break-words empty:hidden">{content.description}</p>
-            <PlanView content={content} dayHeading="h2"/>
+            <PlanView content={content} place={`s/${shareId}`} dayHeading="h2"/>
             <SaveBar content={content}/>
         </>
     )

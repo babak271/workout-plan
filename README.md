@@ -73,6 +73,10 @@ is asked again only when they are more than an hour old (`FRESH_MS` in
 `src/lib/kept_plans.ts`), when someone edits or shares one, or on **Refresh** in
 My plans. Saving, sharing, shared links and videos need a connection.
 
+The device also remembers which day of each plan was used last, for 4 hours
+(`REMEMBER_MS` in `src/lib/last_day.ts`), so that a reload in the middle of a
+workout returns to it.
+
 This part does not run in `npm run dev`. To try it, use `npm run build` and
 `npm run preview`; that uses the real project, unless `VITE_USE_EMULATORS=1` is
 set for the build.

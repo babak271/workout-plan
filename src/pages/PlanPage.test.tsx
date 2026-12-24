@@ -2,8 +2,9 @@ import {act, fireEvent, render, screen, waitFor, within} from '@testing-library/
 import userEvent from '@testing-library/user-event'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 import App from '../App'
+import {REMEMBER_MS} from '../lib/last_day'
 import {type LibraryExercise, loadLibrary, loadSteps} from '../lib/library'
-import {memoryStore, resetSession, setSession} from '../test/session'
+import {memoryStore, resetSession, setSession, setVisitorStore} from '../test/session'
 import type {Day, Exercise, PlanContent} from '../types/plan'
 import {PlanView} from './PlanPage'
 
@@ -515,5 +516,142 @@ describe('the name of a saved plan', () => {
     test('is there without days too', async () => {
         open([], '#/plan/a')
         expect(await screen.findByText('برنامه من')).toBeTruthy()
+    })
+})
+
+describe('after a reload on a phone', () => {
+    const days = ['Day1', 'Day2', 'Day3'].map((name) =>
+        day(name, ...['Squat', 'Fly'].map((title, i) => [exercise({id: `e${i}`, name: `${title} ${name}`})])))
+    const stored = (id: string, over: Day[] = days) => ({...plan(...over), id, name: `Plan ${id}`, shareId: null})
+    let view: ReturnType<typeof render>
+    let store: ReturnType<typeof memoryStore>
+
+    beforeEach(() => {
+        resetSession()
+        localStorage.clear()
+        store = memoryStore([stored('a'), stored('b')])
+        setSession('signedIn', store)
+        history.replaceState(null, '', '#/plan/a')
+        view = render(<App/>)
+    })
+    afterEach(() => { vi.useRealTimers() })
+
+    const click = async (name: string) => userEvent.click(await screen.findByRole('button', {name}))
+    // as in a browser, the entry in the history keeps its state
+    const reload = async () => {
+        view.unmount()
+        view = render(<App/>)
+        await screen.findByRole('heading', {level: 1})
+    }
+    const visit = async (hash: string) => {
+        view.unmount()
+        history.pushState(null, '', hash)
+        view = render(<App/>)
+        await screen.findByRole('heading', {level: 1})
+    }
+
+    test('the same day is shown', async () => {
+        await click('Day3')
+        await reload()
+        expect(heading()).toBe('Day3')
+        expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    test('a swipe counts as choosing a day', async () => {
+        const target = await screen.findByText('About Day1')
+        const touch = (clientX: number) => [{identifier: 0, target, clientX, clientY: 300}]
+        fireEvent.touchStart(target, {touches: touch(300)})
+        fireEvent.touchEnd(target, {changedTouches: touch(100)})
+        await reload()
+        expect(heading()).toBe('Day2')
+    })
+
+    test('each plan has its own day, also at home', async () => {
+        await click('Day3')
+        await visit('#/plan/b')
+        expect(heading()).toBe('Day1')
+        await click('Day2')
+        await visit('#/plan/a')
+        expect(heading()).toBe('Day3')
+        await visit('#/')
+        await screen.findByText('Plan a')
+        expect(heading()).toBe('Day3')
+    })
+
+    test('the starter has one too, at home and at its own address', async () => {
+        localStorage.clear()
+        await visit('#/')
+        await click('Day 3')
+        await reload()
+        expect(heading()).toBe('Day 3')
+        await visit('#/plan/starter')
+        expect(heading()).toBe('Day 3')
+    })
+
+    test('a shared plan has one too, apart from the plan it is made from', async () => {
+        const visitor = memoryStore()
+        visitor.shares.set('a', plan(...days))
+        setVisitorStore(visitor)
+        await click('Day3')
+        await visit('#/s/a')
+        expect(screen.getByRole('heading', {name: 'Day1'})).toBeTruthy()
+        await click('Day2')
+        await reload()
+        expect(screen.getByRole('heading', {name: 'Day2'})).toBeTruthy()
+        await visit('#/plan/a')
+        expect(heading()).toBe('Day3')
+    })
+
+    test('the first day is shown if the one from before was removed', async () => {
+        await click('Day3')
+        await click('Fly Day3')
+        await store.save('a', stored('a', days.slice(0, 2)))
+        view.unmount()
+        setSession('signedOut') // drops what is kept on this device
+        setSession('signedIn', store)
+        await reload()
+        expect(heading()).toBe('Day1')
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(history.state).toBeNull()
+    })
+
+    test('the open exercise is open again, and one Back closes it', async () => {
+        await click('Day3')
+        await click('Squat Day3')
+        await click('Next')
+        const pages = history.length
+        await reload()
+        expect(screen.getByRole('dialog', {name: 'Fly Day3'})).toBeTruthy()
+        expect(history.length).toBe(pages)
+        history.back()
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        expect(location.hash).toBe('#/plan/a')
+        expect(heading()).toBe('Day3')
+        await reload()
+        expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    test('an exercise of the first day is open again without choosing a day', async () => {
+        await click('Fly Day1')
+        await reload()
+        expect(screen.getByRole('dialog', {name: 'Fly Day1'})).toBeTruthy()
+    })
+
+    test('opening the plan another way shows the day, without the exercise', async () => {
+        await click('Day3')
+        await click('Fly Day3')
+        await visit('#/plan/a')
+        expect(heading()).toBe('Day3')
+        expect(screen.queryByRole('dialog')).toBeNull()
+    })
+
+    test('the next workout starts at the first day, with nothing open', async () => {
+        await click('Day3')
+        await click('Fly Day3')
+        vi.useFakeTimers({now: Date.now() + REMEMBER_MS, toFake: ['Date']})
+        await reload()
+        expect(heading()).toBe('Day1')
+        expect(screen.queryByRole('dialog')).toBeNull()
+        expect(history.state).toBeNull()
     })
 })
