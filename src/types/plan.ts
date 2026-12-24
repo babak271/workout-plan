@@ -7,6 +7,8 @@ export interface Exercise {
     libraryId: string | null
     /** YouTube or Aparat embed URL */
     video: string | null
+    /** How to do it, one step per line, in place of the library's steps. Left out if there is none of its own. */
+    instructions?: string
 }
 
 /** More than one exercise makes a combo. */

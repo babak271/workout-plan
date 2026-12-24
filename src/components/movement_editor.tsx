@@ -1,8 +1,10 @@
 import {useState} from 'react'
 import classNames from 'classnames'
 import {exerciseProblems, replaceItem, tidyVideo} from '../lib/draft.ts'
+import {joinSteps} from '../lib/instructions.ts'
 import {copyMovement, LIMITS} from '../lib/plan.ts'
 import {useLayout} from '../lib/useLayout.ts'
+import {useLibrarySteps} from '../lib/useLibrarySteps.ts'
 import type {Exercise, Movement} from '../types/plan.ts'
 import Button from './button.tsx'
 import {LibraryDrawing} from './drawing.tsx'
@@ -174,6 +176,29 @@ function ExerciseEditor({exercises, index, onChange, onPickPicture, checked, add
                     {libraryId ? 'Change picture' : 'Add picture'}
                 </Button>
             </div>
+            <Instructions exercise={exercise} onChange={(instructions) => set({instructions})}/>
         </div>
+    )
+}
+
+/** Starts with the library's steps, which are only stored in the plan once they are changed */
+function Instructions({exercise: {libraryId, instructions}, onChange}: {
+    exercise: Exercise
+    onChange: (instructions: string | undefined) => void
+}) {
+    const library = joinSteps(useLibrarySteps(libraryId))
+    const own = instructions !== undefined
+    return (
+        <TextField
+            label="Instructions (optional)"
+            value={instructions ?? library}
+            maxLength={LIMITS.instructions}
+            multiline
+            rows={5}
+            hint={own && library ? 'To get the library\'s steps back, clear this field.' : `One step per line, up to ${LIMITS.instructions} characters.`}
+            onChange={(value) => onChange(value === library ? undefined : value)}
+            // not while typing, or the field could not be emptied to write something else
+            onBlur={() => { if (own && !instructions.trim()) onChange(undefined) }}
+        />
     )
 }
