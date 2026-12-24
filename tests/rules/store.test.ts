@@ -13,7 +13,7 @@ import {
 } from 'firebase/firestore/lite'
 import {afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi} from 'vitest'
 import {createPlanStore, type PlanStore} from '../../src/firebase/store'
-import {fingerprint} from '../../src/lib/plan'
+import {fingerprint, LIMITS} from '../../src/lib/plan'
 import type {Plan, PlanContent} from '../../src/types/plan'
 import {HOST, PORT, PROJECT, startEnvironment} from './environment'
 
@@ -465,6 +465,54 @@ it('unsharing a plan that was deleted does nothing', async () => {
 it('a malformed share throws invalid', async () => {
     await setDoc(doc(db, 'shares/bad'), {...broken, ownerUid: 'alice', planId: 'a', sharedAt: serverTimestamp()})
     await expect(visitor.getShare('bad')).rejects.toMatchObject({kind: 'invalid'})
+})
+
+describe('exercise instructions', () => {
+    /** a plan whose only exercise also has these fields */
+    const withFields = (fields: object): PlanContent => {
+        const plan = content('Legs')
+        Object.assign(plan.days[0].movements[0].exercises[0], fields)
+        return plan
+    }
+
+    it.each([
+        ['with instructions', {instructions: 'Stand up.\nSit down.'}],
+        ['with Persian instructions at the limit', {instructions: 'پ'.repeat(LIMITS.instructions)}],
+        ['without instructions', {}],
+    ])('a plan %s reads back the same, also when shared', async (_, fields) => {
+        const plan = withFields(fields)
+        await alice.save('a', plan)
+        const back = (await alice.get('a'))!
+        // toStrictEqual, so that instructions which are undefined do not count as none
+        expect(back).toStrictEqual({...plan, id: 'a', shareId: null})
+        expect(await visitor.getShare(await link(back))).toStrictEqual(plan)
+    })
+
+    // The rules cannot check inside a day, so they let these through and the app has to cope with them.
+    /** writes alice's plan `a` and share `link` past the app, but not past the rules */
+    async function writeRaw(instructions: unknown) {
+        const raw = {...withFields({instructions}), ownerUid: 'alice'}
+        const now = serverTimestamp()
+        await setDoc(doc(db, 'plans/a'), {...raw, shareId: null, createdAt: now, updatedAt: now})
+        await setDoc(doc(db, 'shares/link'), {...raw, planId: 'a', sharedAt: now})
+    }
+
+    it('over the limit pass the rules, but the app does not open the plan', async () => {
+        await writeRaw('a'.repeat(LIMITS.instructions + 1))
+        expect(await alice.list()).toEqual([])
+        await expect(alice.get('a')).rejects.toMatchObject({kind: 'invalid'})
+        await expect(visitor.getShare('link')).rejects.toMatchObject({kind: 'invalid'})
+    })
+
+    it.each([
+        ['a number', 5],
+        ['a list', ['x']],
+        ['null', null],
+    ])('that are %s pass the rules, but the app leaves them out', async (_, instructions) => {
+        await writeRaw(instructions)
+        expect(await alice.get('a')).toStrictEqual({...content('Legs'), id: 'a', shareId: null})
+        expect(await visitor.getShare('link')).toStrictEqual(content('Legs'))
+    })
 })
 
 it('everything but getShare needs a user', async () => {
