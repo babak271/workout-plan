@@ -3,7 +3,7 @@ import userEvent from '@testing-library/user-event'
 import {afterEach, beforeEach, describe, expect, test, vi} from 'vitest'
 import App from '../App'
 import {ServiceError} from '../firebase/errors'
-import {type LibraryExercise, loadLibrary} from '../lib/library'
+import {type LibraryExercise, loadLibrary, loadSteps} from '../lib/library'
 import {starter} from '../starter'
 import {field, planName} from '../test/editor'
 import {memoryStore, resetSession, setSession, signIn, signInGives, signOut} from '../test/session'
@@ -13,6 +13,7 @@ vi.mock('../firebase/session', () => import('../test/session'))
 vi.mock('../lib/library', async (importOriginal) => ({
     ...await importOriginal<typeof import('../lib/library')>(),
     loadLibrary: vi.fn(),
+    loadSteps: vi.fn(),
 }))
 
 const entry = (id: string, title: string, primary: string[]): LibraryExercise =>
@@ -80,6 +81,7 @@ beforeEach(() => {
     localStorage.clear()
     sessionStorage.clear()
     vi.mocked(loadLibrary).mockReset().mockResolvedValue(library)
+    vi.mocked(loadSteps).mockReset().mockResolvedValue(['Stand up.', 'Sit down.'])
     confirm.mockReset().mockReturnValue(true)
     vi.stubGlobal('confirm', confirm)
 })
@@ -255,6 +257,51 @@ describe('the fields of the plan and the day on a phone', () => {
         await user.click(line(/^Plan name/))
         await click('Save')
         expect(document.activeElement).toBe(screen.getByRole('textbox', {name: 'Plan name'}))
+    })
+})
+
+describe('instructions', () => {
+    const LABEL = 'Instructions (optional)'
+    const steps = 'Stand up.\nSit down.'
+    const drawn = (over: Partial<Exercise> = {}) => {
+        const plan = mine()
+        plan.days[0].movements[0].exercises = [exercise('e1', 'Squat', {libraryId: '0122', ...over})]
+        return plan
+    }
+    const saved = async (store: ReturnType<typeof memoryStore>) => (await save(store)).days[0].movements[0].exercises[0]
+
+    test('start with the library\'s steps, which are not stored unless they are changed', async () => {
+        const store = await edit(drawn())
+        await waitFor(() => expect(field(LABEL).value).toBe(steps))
+        expect(field(LABEL).maxLength).toBe(1000)
+        await user.type(field(LABEL), '!')
+        await user.type(field(LABEL), '{Backspace}')
+        expect('instructions' in await saved(store)).toBe(false)
+    })
+
+    test('are stored once they are changed', async () => {
+        const store = await edit(drawn())
+        await waitFor(() => expect(field(LABEL).value).toBe(steps))
+        await user.type(field(LABEL), ' Slowly.')
+        expect((await saved(store)).instructions).toBe(`${steps} Slowly.`)
+    })
+
+    test('that are cleared give way to the library\'s on leaving the field', async () => {
+        const store = await edit(drawn({instructions: 'Mine'}))
+        await user.clear(field(LABEL))
+        expect(field(LABEL).value).toBe('')
+        await user.tab()
+        await waitFor(() => expect(field(LABEL).value).toBe(steps))
+        expect('instructions' in await saved(store)).toBe(false)
+    })
+
+    test('can be written without a picture, and stay when one is chosen', async () => {
+        const store = await edit()
+        expect(field(LABEL).value).toBe('')
+        await user.type(field(LABEL), 'Mine')
+        await click('Add picture to Squat')
+        await user.click(await screen.findByRole('button', {name: /Barbell Squat/}))
+        expect(await saved(store)).toMatchObject({libraryId: '0122', instructions: 'Mine'})
     })
 })
 

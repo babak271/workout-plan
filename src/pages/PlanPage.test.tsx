@@ -232,6 +232,15 @@ describe('an open exercise on a phone', () => {
         expect((await page.findByText('Sit down.')).closest('ol')).not.toBeNull()
     })
 
+    test('has its own instructions in place of the library\'s, also without a picture', async () => {
+        await openIt({...full, instructions: '۱. بایست\n۲. بنشین'}, exercise({id: 'e2', name: 'Fly', instructions: 'Slowly.'}))
+        const list = (await screen.findByText('بنشین')).closest('ol')!
+        expect(list.dir).toBe('rtl')
+        expect([...list.children].map((li) => li.textContent)).toEqual(['بایست', 'بنشین'])
+        expect(screen.getByText('Slowly.').tagName).toBe('P')
+        expect(screen.queryByText('Sit down.')).toBeNull()
+    })
+
     test('loads no player before it is opened, and none for a video that is not allowed', async () => {
         const {container} = render(<PlanView content={plan(day('Day1', [full]))}/>)
         expect(container.querySelector('iframe')).toBeNull()

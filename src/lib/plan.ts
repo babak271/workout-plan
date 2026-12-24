@@ -6,6 +6,8 @@ export const LIMITS = {
     name: 100,
     info: 500,
     repeat: 100,
+    /** per exercise; the longest steps in the library just fit */
+    instructions: 1000,
     days: 14,
     /** per day */
     movements: 40,
@@ -83,8 +85,9 @@ function parseList<T>(raw: unknown, max: number, parse: (item: Fields) => T | nu
 /** What to keep of the text in an exercise's `video`, which may come from anyone */
 type ReadVideo = (video: string) => string | null
 
-const parseExercise = (readVideo: ReadVideo) => ({id, name, repeat, libraryId, video}: Fields): Exercise | null => {
+const parseExercise = (readVideo: ReadVideo) => ({id, name, repeat, libraryId, video, instructions}: Fields): Exercise | null => {
     if (typeof id !== 'string' || !isText(name, LIMITS.name) || !isText(repeat, LIMITS.repeat)) return null
+    if (typeof instructions === 'string' && instructions.length > LIMITS.instructions) return null
     return {
         id,
         name,
@@ -92,6 +95,8 @@ const parseExercise = (readVideo: ReadVideo) => ({id, name, repeat, libraryId, v
         // a bad picture or video is dropped rather than losing the whole plan
         libraryId: typeof libraryId === 'string' && /^\d{4}$/.test(libraryId) ? libraryId : null,
         video: typeof video === 'string' ? readVideo(video) : null,
+        // not even undefined, which Firestore refuses
+        ...typeof instructions === 'string' && {instructions},
     }
 }
 

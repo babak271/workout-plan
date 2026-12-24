@@ -113,6 +113,13 @@ describe('checking', () => {
         expect(draft).toEqual(before)
     })
 
+    test('finishDraft trims instructions, and leaves them out if there are none', () => {
+        const exercises = [' Stand up. ', ' ', undefined].map((instructions) => exercise({instructions}))
+        const finished = finishDraft(plan(exercises))!.days[0].movements[0].exercises
+        expect(finished[0].instructions).toBe('Stand up.')
+        expect(finished.slice(1).map((e) => 'instructions' in e)).toEqual([false, false])
+    })
+
     test('a plan without days can be saved', () => {
         expect(finishDraft(plan([], {days: []}))).toMatchObject({days: []})
     })

@@ -70,6 +70,13 @@ describe('parseContent', () => {
         }
     })
 
+    test('keeps instructions, and adds none to a plan from before there were any', () => {
+        const content = plan(exercise({instructions: 'Stand up.'}))
+        expect(parseContent(content)).toEqual(content)
+        const [first] = parseContent(plan())!.days[0].movements[0].exercises
+        expect('instructions' in first).toBe(false)
+    })
+
     test('drops unknown fields at every level', () => {
         const content = plan()
         const extra = JSON.parse(JSON.stringify(content, (_key, v) =>
@@ -90,6 +97,7 @@ describe('parseContent', () => {
         ['day info', LIMITS.info, (n) => ({...plan(), days: [{...day, info: text(n)}]})],
         ['exercise name', LIMITS.name, (n) => plan(exercise({name: text(n)}))],
         ['repeat', LIMITS.repeat, (n) => plan(exercise({repeat: text(n)}))],
+        ['instructions', LIMITS.instructions, (n) => plan(exercise({instructions: text(n)}))],
         ['days', LIMITS.days, (n) => ({...plan(), days: times(n, day)})],
         ['movements', LIMITS.movements, (n) => ({...plan(), days: [{...day, movements: times(n, movement)}]})],
         ['exercises', LIMITS.exercises,

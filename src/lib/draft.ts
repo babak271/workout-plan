@@ -79,10 +79,11 @@ export function finishDraft({name, description, days}: PlanContent): PlanContent
                 .filter(({exercises}) => exercises.length > 0)
                 .map((movement) => ({
                     ...movement,
-                    exercises: movement.exercises.map((exercise) => ({
+                    exercises: movement.exercises.map(({instructions, ...exercise}) => ({
                         ...exercise,
                         name: exercise.name.trim(),
                         video: tidyVideo(exercise.video),
+                        ...instructions?.trim() && {instructions: instructions.trim()},
                     })),
                 })),
         })),

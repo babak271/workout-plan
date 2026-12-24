@@ -1,7 +1,8 @@
-import {type ReactNode, useEffect, useState} from 'react'
-import {loadSteps} from '../lib/library.ts'
+import type {ReactNode} from 'react'
+import {splitSteps} from '../lib/instructions.ts'
 import {textDir} from '../lib/text_dir.ts'
 import {useLibraryExercise} from '../lib/useLibraryExercise.ts'
+import {useLibrarySteps} from '../lib/useLibrarySteps.ts'
 import {isAllowedEmbed} from '../lib/video.ts'
 import type {Exercise, Movement} from '../types/plan.ts'
 import {ComboLabel, ComboNumber} from './combo.tsx'
@@ -79,7 +80,8 @@ interface DetailsProps {
     number?: ReactNode
 }
 
-function Details({exercise: {name, libraryId, video}, repeat, number}: DetailsProps) {
+function Details({exercise, repeat, number}: DetailsProps) {
+    const {name, libraryId, video} = exercise
     const entry = useLibraryExercise(libraryId)
     return (
         <div className="flex flex-col gap-4 bg-white p-5 md:p-7">
@@ -102,23 +104,22 @@ function Details({exercise: {name, libraryId, video}, repeat, number}: DetailsPr
                     allowFullScreen
                 />
             )}
-            {libraryId && <Steps libraryId={libraryId}/>}
+            <Steps exercise={exercise}/>
         </div>
     )
 }
 
-function Steps({libraryId}: { libraryId: string }) {
-    const [steps, setSteps] = useState<string[]>([])
-
-    useEffect(() => {
-        let wanted = true
-        loadSteps(libraryId).then((loaded) => { if (wanted) setSteps(loaded) }, () => {}) // the rest is still worth showing
-        return () => { wanted = false }
-    }, [libraryId])
+/** The exercise's own instructions, or else those of the library */
+function Steps({exercise: {libraryId, instructions}}: { exercise: Exercise }) {
+    const own = splitSteps(instructions ?? '')
+    const library = useLibrarySteps(own.length > 0 ? null : libraryId)
+    const steps = own.length > 0 ? own : library
 
     if (steps.length === 0) return null
+    if (steps.length === 1) return <p dir="auto" className="max-w-prose break-words">{steps[0]}</p>
+    const dir = textDir(steps[0])
     return (
-        <ol className="max-w-prose list-decimal space-y-2 pl-5">
+        <ol dir={dir} className={`max-w-prose space-y-2 ps-6 break-words ${dir === 'rtl' ? 'list-[persian]' : 'list-decimal'}`}>
             {steps.map((step, i) => <li key={i}>{step}</li>)}
         </ol>
     )

@@ -15,6 +15,7 @@ export default function AboutPage() {
                     The exercise drawings and steps come from <Link href="https://github.com/everkinetic/data">Everkinetic</Link>,
                     licensed under <Link href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</Link>.
                     The drawings are unchanged. The app shows them on coloured backgrounds.
+                    People can change the steps in their own plans.
                 </p>
                 <p className="max-w-prose">Your saved plans are stored in Google Firebase, private to your account unless you share a link.
                     This device keeps a copy of them until you sign out, to open them without a connection.</p>
