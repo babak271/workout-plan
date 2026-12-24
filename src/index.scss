@@ -4,16 +4,16 @@
   /* in px, so that larger text gets more of a small screen, and not larger gaps as well */
   --spacing: 4px;
 
-  --color-ink: #17111c;
+  --color-ink: #3a3042;
 
   /* One for each day of a plan, then from the start again: see lib/colors.ts.
      The theme is static because they are used in inline styles, which Tailwind does not see. */
-  --color-day-1: #ff7bac;
-  --color-day-2: #7fb2ff;
-  --color-day-3: #ffcb2e;
-  --color-day-4: #5ccb8b;
-  --color-day-5: #ff9152;
-  --color-day-6: #bfa3ff;
+  --color-day-1: #ffb3cf;
+  --color-day-2: #b5d3ff;
+  --color-day-3: #ffe07d;
+  --color-day-4: #a3e3bd;
+  --color-day-5: #ffbf99;
+  --color-day-6: #d9c9ff;
 
   /* Archivo has no Persian letters, so those come from the font after it */
   --font-sans: "Archivo Variable", "Vazirmatn Variable", "Helvetica Neue", Arial, sans-serif;
@@ -21,7 +21,7 @@
 }
 
 :root {
-  /* the colour of the page: see lib/usePageColor.ts */
+  /* the colour that the page and its cards are a tint of: see lib/usePageColor.ts */
   --page: #fff;
 
   color: var(--color-ink);
@@ -38,8 +38,16 @@
   scroll-padding: 6rem 0 8rem;
 }
 
+/* The page is paler than what is on it: the cards, and the days' own colours */
 body, .page-bg {
-  background-color: var(--page);
+  background-color: color-mix(in srgb, var(--page) 20%, white);
+}
+
+/* in a layer, so that a hover: class still wins */
+@layer components {
+  .card-bg {
+    background-color: color-mix(in srgb, var(--page) 40%, white);
+  }
 }
 
 /* the wide, heavy lettering of headings and of sets and reps */

@@ -93,7 +93,7 @@ function Details({exercise: {name, libraryId, video}, repeat, number}: DetailsPr
             {entry && <Muscles entry={entry}/>}
             {video && isAllowedEmbed(video) && (
                 <iframe
-                    className="aspect-video w-full max-w-2xl bg-ink"
+                    className="aspect-video w-full max-w-2xl rounded-2xl bg-ink"
                     src={video}
                     title={`${name} video`}
                     loading="lazy"

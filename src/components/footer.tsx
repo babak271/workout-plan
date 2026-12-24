@@ -27,8 +27,8 @@ export default function Footer({homePlanId}: { homePlanId: string }) {
                         aria-current={current ? 'page' : undefined}
                         disabled={!onClick}
                         className={classNames(
-                            'flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 text-[0.8125rem] focus-visible:-outline-offset-4 disabled:cursor-default disabled:opacity-50',
-                            current ? 'bg-ink font-bold text-white focus-visible:outline-white' : 'font-medium enabled:hover:bg-white/30',
+                            'm-1.5 flex flex-1 cursor-pointer flex-col items-center justify-center gap-0.5 rounded-xl text-[0.8125rem] focus-visible:-outline-offset-4 disabled:cursor-default disabled:opacity-50',
+                            current ? 'bg-ink font-bold text-white focus-visible:outline-white' : 'font-medium enabled:hover:bg-white/50',
                         )}
                         onClick={onClick}
                     >

@@ -6,8 +6,8 @@ import Icon from './icon.tsx'
 import {usePages} from './pages.ts'
 
 const link = (current: boolean) => classNames(
-    'flex min-h-12 w-full items-center gap-3 px-6 text-start focus-visible:-outline-offset-4 enabled:cursor-pointer disabled:opacity-50',
-    current ? 'bg-ink font-extrabold text-white focus-visible:outline-white' : 'font-medium hover:bg-white/30',
+    'flex mx-3 min-h-12 w-[calc(100%-24px)] items-center gap-3 rounded-xl px-3 text-start focus-visible:-outline-offset-4 enabled:cursor-pointer disabled:opacity-50',
+    current ? 'bg-ink font-extrabold text-white focus-visible:outline-white' : 'font-medium hover:bg-white/50',
 )
 
 /** On a wide screen, in place of the header and the footer. `daysRef` gets the element for the days of a plan. */

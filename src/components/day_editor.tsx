@@ -92,11 +92,11 @@ export default function DayEditor(
                     onChange={(value) => set({info: value})}
                 />
             </div>
-            <ul>
+            <ul className="flex flex-col gap-2.5 px-3">
                 {movements.map((movement, i) => {
                     const open = movement.id === openMovementId
                     return (
-                        <li key={movement.id} className="border-t-2 border-ink">
+                        <li key={movement.id} className="overflow-clip rounded-2xl border-2 border-ink">
                             <Row
                                 movement={movement}
                                 number={i + 1}
@@ -110,7 +110,7 @@ export default function DayEditor(
                     )
                 })}
             </ul>
-            <div className="border-t-2 border-ink px-5 py-5">
+            <div className="px-5 py-5">
                 <Button id={focusIds.addMovement(id)} disabled={movements.length >= LIMITS.movements} onClick={addMovement}>
                     <Icon name="plus" className="h-5 w-5"/>
                     Add movement
@@ -140,8 +140,8 @@ function Row({movement: {id, exercises}, number, open, below, wrong, onOpen}: Ro
                 aria-expanded={below ? open : undefined}
                 aria-current={!below && open ? true : undefined}
                 className={classNames(
-                    'flex min-h-15 w-full cursor-pointer items-center justify-between gap-3 px-5 py-2.5 text-start focus-visible:-outline-offset-4',
-                    open ? (below ? 'bg-ink text-white focus-visible:outline-white' : 'bg-white') : 'hover:bg-white/30',
+                    'flex min-h-15 w-full cursor-pointer items-center justify-between gap-3 rounded-[14px] px-3.5 py-2.5 text-start focus-visible:-outline-offset-4',
+                    open ? (below ? 'bg-ink text-white focus-visible:outline-white' : 'bg-white') : 'card-bg hover:bg-white/50',
                 )}
                 onClick={({currentTarget}) => {
                     flushSync(() => onOpen(below && open ? null : id))
