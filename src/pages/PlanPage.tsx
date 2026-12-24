@@ -3,6 +3,7 @@ import classNames from 'classnames'
 import Button from '../components/button.tsx'
 import DayPicker from '../components/day_picker.tsx'
 import Dialog from '../components/dialog.tsx'
+import {focusIds} from '../components/focus.ts'
 import MovementDetails from '../components/movement_details.tsx'
 import MovementList from '../components/movement_list.tsx'
 import {ErrorWithRetry, PlanNotice, SignInNotice, Waiting} from '../components/notices.tsx'
@@ -20,6 +21,8 @@ import {useLayout} from '../lib/useLayout.ts'
 import {useOpenMovement} from '../lib/useOpenMovement.ts'
 import {usePageColor} from '../lib/usePageColor.ts'
 import {useRoute} from '../lib/useRoute.ts'
+import {useSwipe} from '../lib/useSwipe.ts'
+import {useWakeLock} from '../lib/useWakeLock.ts'
 import {starter} from '../starter.ts'
 import type {Day, Movement, Plan, PlanContent} from '../types/plan.ts'
 
@@ -100,6 +103,25 @@ export function PlanView({content, showName = false, action, dayHeading: Heading
     const day: Day | undefined = days[index]
     usePageColor(day && dayColor(index))
 
+    const selectDay = (id: string, transition: 'day' | 'day-back' = 'day') => {
+        if (id === day?.id) return
+        withTransition(transition, () => {
+            close()
+            setDayId(id)
+            document.documentElement.scrollTop = 0
+        })
+    }
+    const swipe = useSwipe((to) => {
+        // the next day is on the side where its number is
+        const next = to === (textDir(days[0].name) === 'rtl' ? 'right' : 'left')
+        const target = days[index + (next ? 1 : -1)]
+        if (target) selectDay(target.id, to === 'left' ? 'day' : 'day-back')
+    })
+
+    const movements = day?.movements.filter(({exercises}) => exercises.length > 0) ?? []
+    const opened = movements.find(({id}) => id === openId)
+    useWakeLock(layout === 'phone' && opened !== undefined)
+
     if (!day) {
         return (
             <div className="flex flex-col gap-4 px-5 py-4">
@@ -109,8 +131,6 @@ export function PlanView({content, showName = false, action, dayHeading: Heading
         )
     }
 
-    const movements = day.movements.filter(({exercises}) => exercises.length > 0)
-    const opened = movements.find(({id}) => id === openId)
     const beside: Movement | undefined = opened
         ?? movements.find(({exercises}) => exercises.some(hasPicture))
         ?? movements[0]
@@ -125,18 +145,14 @@ export function PlanView({content, showName = false, action, dayHeading: Heading
                 <DayPicker
                     days={days}
                     currentDayId={day.id}
-                    onSelect={(id) => {
-                        if (id === day.id) return
-                        withTransition('day', () => {
-                            close()
-                            setDayId(id)
-                            document.documentElement.scrollTop = 0
-                        })
-                    }}
+                    onSelect={(id) => selectDay(id)}
                     title={<Heading dir="auto" className={`display min-w-0 break-words ${titleSize(day.name)}`}>{day.name}</Heading>}
                 />
-                <p dir="auto" className="px-5 pt-1 pb-4 text-[0.9375rem] break-words empty:pb-2">{day.info}</p>
-                <MovementList movements={movements} selectedId={sideBySide ? beside.id : undefined} onOpen={(id, picture) => sideBySide ? open(id) : withTransition('open', () => open(id), picture)}/>
+                {/* at least as high as this on a phone, so that a short day can be swiped too */}
+                <div className="max-md:min-h-[45dvh]" {...(layout === 'phone' ? swipe : {})}>
+                    <p dir="auto" className="px-5 pt-1 pb-3 text-[0.9375rem] break-words empty:pb-2 md:pb-4">{day.info}</p>
+                    <MovementList movements={movements} selectedId={sideBySide ? beside.id : undefined} onOpen={(id, picture) => sideBySide ? open(id) : withTransition('open', () => open(id), picture)}/>
+                </div>
             </div>
             {sideBySide ? (
                 <section
@@ -147,7 +163,13 @@ export function PlanView({content, showName = false, action, dayHeading: Heading
                     <MovementDetails movement={beside}/>
                 </section>
             ) : opened && (
-                <Dialog page title={movementName(opened)} onClose={close}>
+                <Dialog
+                    page
+                    title={movementName(opened)}
+                    onClose={close}
+                    steps={{index: movements.indexOf(opened), count: movements.length, onGo: (to) => open(movements[to].id)}}
+                    returnFocus={() => document.getElementById(focusIds.row(opened.id))}
+                >
                     <MovementDetails movement={opened}/>
                 </Dialog>
             )}

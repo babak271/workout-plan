@@ -15,6 +15,7 @@ import type {Day, Movement, PlanContent} from '../types/plan.ts'
 import Button from './button.tsx'
 import DayEditor from './day_editor.tsx'
 import {changeThenFocus, focusIds} from './focus.ts'
+import Fold from './fold.tsx'
 import MovementEditor, {type Picking} from './movement_editor.tsx'
 import Icon from './icon.tsx'
 import {ErrorText} from './notices.tsx'
@@ -46,6 +47,9 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
     const [openDayId, setOpenDayId] = useState<string | null>(content.days[0]?.id ?? null)
     const [openMovementId, setOpenMovementId] = useState<string | null>(content.days[0]?.movements[0]?.id ?? null)
     const [picking, setPicking] = useState<Picking | null>(null)
+    // the fields that a phone folds away: the plan's, and those of one day
+    const [planOpen, setPlanOpen] = useState(page === 'new')
+    const [unfoldedDayId, setUnfoldedDayId] = useState<string | null>(null)
     // how often Save found a problem; from the first time on, problems are shown
     const [refusals, setRefusals] = useState(0)
     const form = useRef<HTMLDivElement>(null)
@@ -113,6 +117,7 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
                 setOpenDayId(wrong.id)
                 setOpenMovementId(wrong.movements.find(movementHasProblems)!.id)
             }
+            if (planNameProblem(draft.name)) setPlanOpen(true)
             setPicking(null) // the library would hide what is wrong
             setRefusals(refusals + 1)
             return
@@ -138,6 +143,7 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
         changeThenFocus(() => {
             set({days: [...days, added]})
             openDay(added)
+            setUnfoldedDayId(added.id)
         }, focusIds.dayName(added.id))
     }
 
@@ -198,22 +204,24 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
                     {status !== 'signedIn' && signingIn.message && <ErrorText>{signingIn.message}</ErrorText>}
                 </div>
                 <fieldset disabled={saving} className="min-w-0">
-                    <div className="grid gap-4 px-5 pt-4 pb-5 @md:grid-cols-2">
-                        <TextField
-                            label="Plan name"
-                            value={draft.name}
-                            maxLength={LIMITS.name}
-                            error={checked ? planNameProblem(draft.name) : undefined}
-                            onChange={(name) => set({name})}
-                        />
-                        <TextField
-                            label="Plan description (optional)"
-                            value={draft.description}
-                            maxLength={LIMITS.info}
-                            multiline
-                            onChange={(description) => set({description})}
-                        />
-                    </div>
+                    <Fold label="Plan name and description" summary={draft.name} open={planOpen} onToggle={setPlanOpen}>
+                        <div className="grid gap-4 px-5 pt-1 pb-5 md:pt-4 @md:grid-cols-2">
+                            <TextField
+                                label="Plan name"
+                                value={draft.name}
+                                maxLength={LIMITS.name}
+                                error={checked ? planNameProblem(draft.name) : undefined}
+                                onChange={(name) => set({name})}
+                            />
+                            <TextField
+                                label="Plan description (optional)"
+                                value={draft.description}
+                                maxLength={LIMITS.info}
+                                multiline
+                                onChange={(description) => set({description})}
+                            />
+                        </div>
+                    </Fold>
                     {day ? (
                         // on a phone only the day has its colour, and the page is white
                         <div style={{'--page': color} as CSSProperties}>
@@ -224,6 +232,8 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
                                 onChange={setDays}
                                 onSelect={(id) => openDay(days.find((other) => other.id === id))}
                                 addDay={addDayButton}
+                                unfolded={day.id === unfoldedDayId}
+                                onUnfold={(open) => setUnfoldedDayId(open ? day.id : null)}
                                 openMovementId={movement?.id ?? null}
                                 onMovements={setMovements}
                                 onOpenMovement={openMovement}

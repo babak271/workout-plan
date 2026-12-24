@@ -8,6 +8,7 @@ import type {Day, Movement} from '../types/plan.ts'
 import Button from './button.tsx'
 import DayPicker from './day_picker.tsx'
 import {changeThenFocus, focusIds} from './focus.ts'
+import Fold from './fold.tsx'
 import Icon from './icon.tsx'
 import ItemButtons from './item_buttons.tsx'
 import MovementName from './movement_name.tsx'
@@ -21,6 +22,9 @@ interface DayEditorProps {
     onChange: (days: Day[], openId?: string) => void
     onSelect: (dayId: string) => void
     addDay: ReactNode
+    /** whether a phone shows the fields of the day itself */
+    unfolded: boolean
+    onUnfold: (unfolded: boolean) => void
     openMovementId: string | null
     /** `openId` is the movement to have open afterwards */
     onMovements: (movements: Movement[], openId?: string) => void
@@ -33,7 +37,7 @@ interface DayEditorProps {
 
 /** One day of the plan, the numbers to choose another one, and its movements as rows */
 export default function DayEditor(
-    {days, index, onChange, onSelect, addDay, openMovementId, onMovements, onOpenMovement, checked, editor}: DayEditorProps,
+    {days, index, onChange, onSelect, addDay, unfolded, onUnfold, openMovementId, onMovements, onOpenMovement, checked, editor}: DayEditorProps,
 ) {
     const day = days[index]
     const {id, name, info, movements} = day
@@ -76,21 +80,25 @@ export default function DayEditor(
                     />
                 </div>
             </div>
-            <div className="grid gap-4 border-t-2 border-ink px-5 pt-4 pb-5 @md:grid-cols-2">
-                <TextField
-                    id={focusIds.dayName(id)}
-                    label="Day name"
-                    value={name}
-                    maxLength={LIMITS.name}
-                    onChange={(value) => set({name: value})}
-                />
-                <TextField
-                    label="Notes for this day (optional)"
-                    value={info}
-                    maxLength={LIMITS.info}
-                    multiline
-                    onChange={(value) => set({info: value})}
-                />
+            <div className="border-t-2 border-ink">
+                <Fold label="Day name and notes" summary={info} open={unfolded} onToggle={onUnfold}>
+                    <div className="grid gap-4 px-5 pt-1 md:pt-4 pb-5 @md:grid-cols-2">
+                        <TextField
+                            id={focusIds.dayName(id)}
+                            label="Day name"
+                            value={name}
+                            maxLength={LIMITS.name}
+                            onChange={(value) => set({name: value})}
+                        />
+                        <TextField
+                            label="Notes for this day (optional)"
+                            value={info}
+                            maxLength={LIMITS.info}
+                            multiline
+                            onChange={(value) => set({info: value})}
+                        />
+                    </div>
+                </Fold>
             </div>
             <ul className="flex flex-col gap-2.5 px-3">
                 {movements.map((movement, i) => {

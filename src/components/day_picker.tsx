@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react'
+import {type ReactNode, useEffect, useRef} from 'react'
 import {createPortal} from 'react-dom'
 import classNames from 'classnames'
 import {dayColor} from '../lib/colors.ts'
@@ -22,6 +22,17 @@ interface DayPickerProps {
 /** The title with a number for each day, which stay in view, or the names of the days in the sidebar */
 export default function DayPicker({days, currentDayId, onSelect, title, buttonId, sticky = true}: DayPickerProps) {
     const slot = useSidebarSlot()
+    const strip = useRef<HTMLDivElement>(null)
+
+    // the numbers of a long plan scroll sideways, and the day may be chosen without them
+    useEffect(() => {
+        const current = strip.current?.querySelector('[aria-pressed="true"]')?.getBoundingClientRect()
+        if (!strip.current || !current) return
+        const {left, right} = strip.current.getBoundingClientRect()
+        if (current.left < left) strip.current.scrollLeft -= left - current.left + 20
+        else if (current.right > right) strip.current.scrollLeft += current.right - right + 20
+    }, [currentDayId])
+
     const button = (day: Day, index: number) => ({
         key: day.id,
         id: buttonId?.(day.id),
@@ -95,7 +106,7 @@ export default function DayPicker({days, currentDayId, onSelect, title, buttonId
         <>
             <div className="px-5 pt-2">{title}</div>
             {/* the padding is room for the focus ring, which scrolling cuts off */}
-            <div dir={dir} className={classNames('page-bg flex gap-2 overflow-x-auto px-5 py-2.5', {'sticky top-0 z-9': sticky})}>{numbers}</div>
+            <div ref={strip} dir={dir} className={classNames('page-bg flex gap-2 overflow-x-auto px-5 py-2.5', {'sticky top-0 z-9': sticky})}>{numbers}</div>
         </>
     )
 }

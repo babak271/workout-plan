@@ -5,6 +5,7 @@ import App from '../App'
 import {ServiceError} from '../firebase/errors'
 import {type LibraryExercise, loadLibrary} from '../lib/library'
 import {starter} from '../starter'
+import {field, planName} from '../test/editor'
 import {memoryStore, resetSession, setSession, signIn, signInGives, signOut} from '../test/session'
 import type {Exercise, Plan} from '../types/plan'
 
@@ -48,7 +49,6 @@ const open = (hash: string) => {
     render(<App/>)
 }
 const button = (name: string | RegExp) => screen.getByRole<HTMLButtonElement>('button', {name})
-const field = (name: string) => screen.getByRole<HTMLInputElement>('textbox', {name})
 const click = (name: string | RegExp) => user.click(button(name))
 const fill = async (input: HTMLElement, text: string) => {
     await user.clear(input)
@@ -64,7 +64,7 @@ async function edit(plan = mine()) {
     const store = memoryStore([plan])
     setSession('signedIn', store)
     open('#/edit/a')
-    await screen.findByRole('textbox', {name: 'Plan name'})
+    await planName()
     return store
 }
 
@@ -93,7 +93,7 @@ describe('the starter plan', () => {
         open('#/edit/starter')
         const pages = history.length
         await click('Make a copy to edit')
-        expect((await screen.findByRole<HTMLInputElement>('textbox', {name: 'Plan name'})).value).toBe(starter.name)
+        expect((await planName()).value).toBe(starter.name)
         const [id] = store.saved.keys()
         expect(location.hash).toBe(`#/edit/${id}`)
         expect(history.length).toBe(pages) // Back does not offer to make another copy
@@ -106,7 +106,7 @@ describe('the starter plan', () => {
         const store = memoryStore()
         signInGives(store)
         await click('Make a copy to edit')
-        expect(await screen.findByRole('textbox', {name: 'Plan name'})).toBeTruthy()
+        expect(await planName()).toBeTruthy()
         expect(store.save).toHaveBeenCalledTimes(1)
     })
 
@@ -227,6 +227,37 @@ describe('editing', () => {
     })
 })
 
+describe('the fields of the plan and the day on a phone', () => {
+    const line = (name: RegExp) => screen.getByRole('button', {name})
+    const shown = (name: string) => screen.queryByRole('textbox', {name}) !== null
+
+    test('are folded into lines, which say the name and open on a tap', async () => {
+        setSession('signedIn', memoryStore([mine()]))
+        open('#/edit/a')
+        expect((await screen.findByRole('button', {name: /^Plan name and description/})).textContent).toContain('Mine')
+        expect([shown('Plan name'), shown('Day name'), shown('Exercise name')]).toEqual([false, false, true])
+        await user.click(line(/^Plan name/))
+        await user.click(line(/^Day name/))
+        expect([shown('Plan name'), shown('Day name')]).toEqual([true, true])
+        await user.click(line(/^Plan name/))
+        expect(shown('Plan name')).toBe(false)
+    })
+
+    test('of a new plan are open', async () => {
+        setSession('signedIn', memoryStore())
+        open('#/edit/new')
+        expect(await screen.findByRole('textbox', {name: 'Plan name'})).toBeTruthy()
+    })
+
+    test('are opened by Save if the name is missing', async () => {
+        await edit()
+        await user.clear(field('Plan name'))
+        await user.click(line(/^Plan name/))
+        await click('Save')
+        expect(document.activeElement).toBe(screen.getByRole('textbox', {name: 'Plan name'}))
+    })
+})
+
 describe('one thing at a time', () => {
     test('choosing a day shows its fields in place of the other day\'s', async () => {
         await edit()
@@ -271,6 +302,14 @@ describe('on wider screens', () => {
             addEventListener: (_: string, listener: () => void) => listeners.add(listener),
             removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
         }))
+    })
+
+    test('the fields of the plan and the day are not folded', async () => {
+        setSession('signedIn', memoryStore([mine()]))
+        open('#/edit/a')
+        expect(await screen.findByRole('textbox', {name: 'Plan name'})).toBeTruthy()
+        expect(screen.getByRole('textbox', {name: 'Day name'})).toBeTruthy()
+        expect(screen.queryByRole('button', {name: /name and/})).toBeNull()
     })
 
     test('what was typed and what is open stay when the layout changes', async () => {
@@ -474,7 +513,7 @@ describe('checks before saving', () => {
         expect((await save(store)).days[0].movements[0].exercises[0].video).toBe(embed)
 
         await click('Edit')
-        await screen.findByRole('textbox', {name: 'Plan name'})
+        await planName()
         expect(video().value).toBe(embed)
         await user.clear(video())
         expect((await save(store)).days[0].movements[0].exercises[0].video).toBeNull()
@@ -610,7 +649,7 @@ describe('when someone else signs in', () => {
         const store = memoryStore([mine()])
         setSession('signedIn', store, 'alice')
         open(hash)
-        await screen.findByRole('textbox', {name: 'Plan name'})
+        await planName()
         return store
     }
 
@@ -858,7 +897,7 @@ describe('after the browser has discarded the page', () => {
         await user.type(field('Plan name'), '!')
         await save(store)
         await click('Edit')
-        expect((await screen.findByRole<HTMLInputElement>('textbox', {name: 'Plan name'})).value).toBe('Mine!')
+        expect((await planName()).value).toBe('Mine!')
         expect(screen.queryByText(RESTORED)).toBeNull()
         expect(sessionStorage).toHaveLength(0)
     })
@@ -876,7 +915,7 @@ describe('after the browser has discarded the page', () => {
         await screen.findByRole('heading', {name: 'My plans'})
         expect(sessionStorage).toHaveLength(0)
         act(() => { location.hash = '#/edit/a' })
-        expect((await screen.findByRole<HTMLInputElement>('textbox', {name: 'Plan name'})).value).toBe('Mine')
+        expect((await planName()).value).toBe('Mine')
     })
 
     test('changes come back only for their owner', async () => {
@@ -886,7 +925,7 @@ describe('after the browser has discarded the page', () => {
         const bobs = memoryStore([{...mine(), name: 'Bob\'s'}])
         setSession('signedIn', bobs, 'bob')
         render(<App/>)
-        expect((await screen.findByRole<HTMLInputElement>('textbox', {name: 'Plan name'})).value).toBe('Bob\'s')
+        expect((await planName()).value).toBe('Bob\'s')
         expect(screen.queryByText(RESTORED)).toBeNull()
 
         setSession('signedOut')

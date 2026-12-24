@@ -65,6 +65,13 @@ body, .page-bg {
   line-height: 1.2;
 }
 
+/* a sideways swipe changes the day, and must not also leave the page */
+@media (pointer: coarse) {
+  :root {
+    overscroll-behavior-x: none;
+  }
+}
+
 :focus-visible {
   outline: 3px solid var(--color-ink);
   outline-offset: 2px;
@@ -81,13 +88,27 @@ body, .page-bg {
 }
 
 /* the colour of the next day slides over the last one */
-[data-transition="day"]::view-transition-old(root) {
+[data-transition^="day"]::view-transition-old(root) {
   animation: none;
 }
 
-[data-transition="day"]::view-transition-new(root) {
+[data-transition^="day"]::view-transition-new(root) {
   animation: slide-over 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
   mix-blend-mode: normal;
+}
+
+/* swiped the other way */
+[data-transition="day-back"]::view-transition-new(root) {
+  animation-name: slide-back;
+}
+
+@keyframes slide-back {
+  from {
+    clip-path: inset(0 100% 0 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
 }
 
 @keyframes slide-over {

@@ -4,6 +4,7 @@ import {textDir} from '../lib/text_dir.ts'
 import type {Exercise, Movement} from '../types/plan.ts'
 import {ComboLabel, ComboNumber} from './combo.tsx'
 import {LibraryDrawing} from './drawing.tsx'
+import {focusIds} from './focus.ts'
 import MovementName from './movement_name.tsx'
 import {exercisePicture, sharedRepeat} from './picture_of.ts'
 import Repeat from './repeat.tsx'
@@ -22,7 +23,7 @@ interface MovementListProps {
 export default function MovementList({movements, selectedId, onOpen}: MovementListProps) {
     if (movements.length === 0) return <p className="px-5 py-6">No exercises yet</p>
     return (
-        <ul className="flex flex-col gap-2.5 px-3 pb-3">
+        <ul className="flex flex-col gap-2 px-3 pb-3 md:gap-2.5">
             {movements.map((movement) => (
                 <Row key={movement.id} movement={movement} selected={movement.id === selectedId} onOpen={(picture) => onOpen(movement.id, picture)}/>
             ))}
@@ -37,6 +38,7 @@ function Row({movement, selected, onOpen}: { movement: Movement, selected: boole
     const combo = exercises.length > 1
     const [first] = exercises
     const button = {
+        id: focusIds.row(movement.id),
         type: 'button' as const,
         dir: 'auto',
         'aria-current': selected || undefined,
@@ -46,7 +48,7 @@ function Row({movement, selected, onOpen}: { movement: Movement, selected: boole
     return (
         <li
             dir={textDir(first.name)}
-            className={classNames('relative rounded-2xl border-2 border-ink px-3.5 py-3', selected ? 'bg-white' : 'card-bg hover:bg-white/50')}
+            className={classNames('relative rounded-2xl border-2 border-ink px-3.5 py-2 md:py-3', selected ? 'bg-white' : 'card-bg hover:bg-white/50')}
         >
             {combo ? (
                 <>
@@ -105,6 +107,6 @@ function ComboLines({movement}: { movement: Movement }) {
 
 function Picture({exercise}: { exercise: Exercise }) {
     const {libraryId, video} = exercisePicture(exercise)
-    if (libraryId) return <LibraryDrawing libraryId={libraryId} decorative className="row-picture h-28 w-26"/>
-    return video && <VideoStill video={video} className="h-18 w-26"/>
+    if (libraryId) return <LibraryDrawing libraryId={libraryId} decorative className="row-picture h-20 w-20 md:h-28 md:w-26"/>
+    return video && <VideoStill video={video} className="h-14 w-20 md:h-18 md:w-26"/>
 }
