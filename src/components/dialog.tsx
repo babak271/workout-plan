@@ -62,7 +62,7 @@ export default function Dialog({title, onClose, initialFocus, page = false, chil
                 aria-modal="true"
                 aria-label={page ? title : undefined}
                 aria-labelledby={page ? undefined : titleId}
-                className={classNames('max-h-full w-full cursor-auto overflow-y-auto break-words', page ? 'h-full bg-white' : 'max-w-md border-2 border-ink bg-white px-5 pb-5')}
+                className={classNames('max-h-full w-full cursor-auto overflow-y-auto break-words', page ? 'h-full bg-white' : 'max-w-md rounded-2xl border-2 border-ink bg-white px-5 pb-5')}
             >
                 {/* the title's direction decides on which side the close button is */}
                 <div dir={textDir(title)} className={classNames('sticky top-0 z-10 flex items-center justify-between gap-3 py-3', page ? 'page-bg px-5' : 'bg-white')}>

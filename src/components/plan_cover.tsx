@@ -1,4 +1,4 @@
-import type {ReactNode} from 'react'
+import type {CSSProperties, ReactNode} from 'react'
 import classNames from 'classnames'
 import {dayColor, planColor} from '../lib/colors.ts'
 import {toHash} from '../lib/route.ts'
@@ -14,13 +14,13 @@ export default function PlanCover({plan, action}: { plan: Plan, action: ReactNod
     return (
         <li
             dir={textDir(name)}
-            className="relative flex min-h-54 border-2 border-ink xl:min-h-72"
-            style={{backgroundColor: planColor(id)}}
+            className="card-bg relative flex min-h-54 rounded-2xl border-2 border-ink xl:min-h-72"
+            style={{'--page': planColor(id)} as CSSProperties}
         >
             {/* the link is as large as the cover */}
             <a
                 href={toHash({page: 'plan', id})}
-                className="flex min-w-0 flex-1 flex-col justify-between gap-6 p-4.5 break-words after:absolute after:inset-0"
+                className="flex min-w-0 flex-1 flex-col justify-between gap-6 p-4.5 break-words rounded-2xl after:absolute after:inset-0"
             >
                 <span className={classNames('flex flex-col gap-2', libraryId ? 'w-[58%]' : 'w-full')}>
                     <span dir="auto" className={`display block ${name.length <= 24 ? 'text-[1.75rem]' : 'text-[1.25rem]'}`}>{name}</span>

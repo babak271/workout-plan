@@ -62,7 +62,7 @@ export default function ExercisePicker({current, search, onSearch, onPick, onClo
                     <label>
                         <span className="block pb-1.5 text-sm font-semibold">Muscle</span>
                         <select
-                            className="min-h-12 w-full border-2 border-ink bg-white px-3 text-[1.0625rem]"
+                            className="min-h-12 w-full rounded-xl border-2 border-ink bg-white px-3 text-[1.0625rem]"
                             value={muscle}
                             onChange={(event) => onSearch({...search, muscle: event.target.value})}
                         >
@@ -98,8 +98,8 @@ export default function ExercisePicker({current, search, onSearch, onPick, onClo
                                 type="button"
                                 aria-current={chosen || undefined}
                                 className={classNames(
-                                    'flex h-full w-full cursor-pointer flex-col items-center gap-2 border-2 px-2 py-2.5 text-center hover:border-ink',
-                                    chosen ? 'border-ink bg-day-3' : 'border-[#c9c4cf]',
+                                    'flex h-full w-full cursor-pointer flex-col items-center gap-2 rounded-xl border-2 px-2 py-2.5 text-center hover:border-ink',
+                                    chosen ? 'border-ink bg-day-3/40' : 'border-[#ddd9e2]',
                                 )}
                                 onClick={() => pick(entry)}
                             >

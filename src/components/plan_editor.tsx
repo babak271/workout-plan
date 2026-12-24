@@ -168,7 +168,7 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
             ref={form}
             className={classNames({'grid min-h-dvh grid-cols-[minmax(0,5fr)_minmax(0,6fr)]': sideBySide})}
         >
-            <div className={classNames('@container', {'border-r-2 border-ink': sideBySide})}>
+            <div className="@container">
                 <div className="page-bg sticky top-0 z-9 flex flex-col gap-2 border-b-2 border-ink px-5 py-3">
                     <div className="flex flex-wrap items-center justify-between gap-3">
                         <h1 className="display text-[1.75rem]">{target.id === page ? 'Edit plan' : 'New plan'}</h1>
@@ -242,7 +242,7 @@ export default function PlanEditor({page, id, content, known, ownerUid, restored
             {sideBySide && (
                 <fieldset
                     disabled={saving}
-                    className={classNames('sticky top-0 min-w-0 self-start overflow-y-auto bg-white', layout === 'desktop' ? 'h-dvh' : 'h-[calc(100dvh-66px)]')}
+                    className={classNames('sticky top-3 my-3 me-3 min-w-0 self-start overflow-y-auto rounded-2xl border-2 border-ink bg-white', layout === 'desktop' ? 'h-[calc(100dvh-24px)]' : 'h-[calc(100dvh-90px)]')}
                 >
                     {editor ?? <p className="p-7">No exercises yet</p>}
                 </fieldset>

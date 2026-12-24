@@ -16,7 +16,7 @@ export const PageTitle = ({children, ref}: { children: string, ref?: Ref<HTMLHea
 )
 
 export const ErrorText = ({children}: { children: string }) => (
-    <div className="flex items-start gap-2 border-2 border-ink bg-white px-3 py-2 text-left text-[0.9375rem] font-semibold">
+    <div className="flex items-start gap-2 rounded-xl border-2 border-ink bg-white px-3 py-2 text-left text-[0.9375rem] font-semibold">
         <Icon name="alert" className="h-5 w-5"/>
         <p role="alert">{children}</p>
     </div>

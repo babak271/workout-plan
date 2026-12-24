@@ -20,9 +20,9 @@ interface MovementListProps {
 
 /** A day's movements, one row each */
 export default function MovementList({movements, selectedId, onOpen}: MovementListProps) {
-    if (movements.length === 0) return <p className="border-t-2 border-ink px-5 py-6">No exercises yet</p>
+    if (movements.length === 0) return <p className="px-5 py-6">No exercises yet</p>
     return (
-        <ul className="border-b-2 border-ink">
+        <ul className="flex flex-col gap-2.5 px-3 pb-3">
             {movements.map((movement) => (
                 <Row key={movement.id} movement={movement} selected={movement.id === selectedId} onOpen={(picture) => onOpen(movement.id, picture)}/>
             ))}
@@ -46,13 +46,13 @@ function Row({movement, selected, onOpen}: { movement: Movement, selected: boole
     return (
         <li
             dir={textDir(first.name)}
-            className={classNames('relative border-t-2 border-ink px-5 py-3', selected ? 'bg-white' : 'hover:bg-white/30')}
+            className={classNames('relative rounded-2xl border-2 border-ink px-3.5 py-3', selected ? 'bg-white' : 'card-bg hover:bg-white/50')}
         >
             {combo ? (
                 <>
                     <h2>
                         {/* over the whole row, whose lines show the names */}
-                        <button {...button} className={`${COVER} absolute inset-0 z-1 w-full focus-visible:outline-3 focus-visible:-outline-offset-5`}>
+                        <button {...button} className={`${COVER} absolute inset-0 z-1 w-full rounded-2xl focus-visible:outline-3 focus-visible:-outline-offset-5`}>
                             <span className="sr-only"><MovementName exercises={exercises}/></span>
                         </button>
                     </h2>
@@ -65,7 +65,7 @@ function Row({movement, selected, onOpen}: { movement: Movement, selected: boole
                             {/* the button is as large as the row */}
                             <button
                                 {...button}
-                                className={`${COVER} w-full text-start after:absolute after:inset-0 focus-visible:after:outline-3 focus-visible:after:-outline-offset-5 focus-visible:after:outline-ink`}
+                                className={`${COVER} w-full text-start after:absolute after:inset-0 after:rounded-2xl focus-visible:after:outline-3 focus-visible:after:-outline-offset-5 focus-visible:after:outline-ink`}
                             >
                                 {first.name}
                             </button>

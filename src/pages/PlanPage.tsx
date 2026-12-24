@@ -118,7 +118,7 @@ export function PlanView({content, showName = false, action, dayHeading: Heading
 
     return (
         <div className={classNames({'grid grid-cols-[minmax(0,5fr)_minmax(0,6fr)]': sideBySide})}>
-            <div className={classNames('@container', {'min-h-dvh border-r-2 border-ink': sideBySide})}>
+            <div className={classNames('@container', {'min-h-dvh': sideBySide})}>
                 <div className="px-5 pt-2 empty:hidden lg:pt-5">
                     <PlanLine content={content} showName={showName} action={action}/>
                 </div>
@@ -142,7 +142,7 @@ export function PlanView({content, showName = false, action, dayHeading: Heading
                 <section
                     key={beside.id}
                     aria-label={movementName(beside)}
-                    className={classNames('sticky top-0 self-start overflow-y-auto bg-white pb-20 break-words', layout === 'desktop' ? 'h-dvh' : 'h-[calc(100dvh-66px)]')}
+                    className={classNames('sticky top-3 my-3 me-3 self-start overflow-y-auto rounded-2xl border-2 border-ink bg-white pb-20 break-words', layout === 'desktop' ? 'h-[calc(100dvh-24px)]' : 'h-[calc(100dvh-90px)]')}
                 >
                     <MovementDetails movement={beside}/>
                 </section>

@@ -27,7 +27,7 @@ export default function TextField({label, error, id, ref, multiline, onChange, .
         'aria-invalid': error !== undefined,
         'aria-describedby': error === undefined ? undefined : errorId,
         className: classNames(
-            'min-h-12 w-full border-ink bg-white px-3 py-2 text-[1.0625rem]',
+            'min-h-12 w-full rounded-xl border-ink bg-white px-3 py-2 text-[1.0625rem]',
             error === undefined ? 'border-2' : 'border-4',
         ),
         onChange: (event: { target: { value: string } }) => onChange(event.target.value),

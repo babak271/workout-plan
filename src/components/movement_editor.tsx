@@ -65,7 +65,7 @@ export default function MovementEditor(
             role="group"
             aria-label={`Movement ${index + 1}`}
             tabIndex={-1}
-            className={classNames('flex flex-col gap-5 px-5 pt-2 pb-5 outline-none', phone ? 'bg-[color-mix(in_srgb,var(--page)_25%,white)]' : 'md:p-7')}
+            className={classNames('flex flex-col gap-5 px-3.5 pt-2 pb-5 outline-none', phone ? 'bg-[color-mix(in_srgb,var(--page)_10%,white)]' : 'md:p-7')}
         >
             <div className="-me-3 flex flex-wrap items-center justify-between">
                 <p className="flex items-center gap-3 text-lg font-bold">

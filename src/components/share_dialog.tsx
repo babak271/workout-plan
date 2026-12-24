@@ -143,7 +143,7 @@ function Sharing({plan, store, stopping, setStopping}: SharingProps) {
                             dir="ltr"
                             readOnly
                             value={link}
-                            className="min-h-12 w-full border-2 border-ink bg-white px-3 py-2 text-base"
+                            className="min-h-12 w-full rounded-xl border-2 border-ink bg-white px-3 py-2 text-base"
                             onFocus={(event) => event.target.select()}
                         />
                     </div>

@@ -43,8 +43,8 @@ export default function DayPicker({days, currentDayId, onSelect, title, buttonId
                             key={key}
                             {...props}
                             className={classNames(
-                                'flex min-h-13 w-full cursor-pointer items-center gap-3 px-6 py-2 text-start text-lg leading-tight focus-visible:-outline-offset-4',
-                                current ? 'bg-ink font-extrabold text-white focus-visible:outline-white' : 'font-medium hover:bg-white/30',
+                                'flex mx-3 min-h-13 w-[calc(100%-24px)] cursor-pointer items-center gap-3 rounded-xl px-3 py-2 text-start text-lg leading-tight focus-visible:-outline-offset-4',
+                                current ? 'bg-ink font-extrabold text-white focus-visible:outline-white' : 'font-medium hover:bg-white/50',
                             )}
                         >
                             <span

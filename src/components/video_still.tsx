@@ -7,7 +7,7 @@ export default function VideoStill({video, className}: { video: string, classNam
     const [failed, setFailed] = useState(false)
     const still = videoStill(video)
     return (
-        <span className={`relative flex shrink-0 items-center justify-center overflow-hidden bg-ink text-white ${className}`}>
+        <span className={`relative flex shrink-0 items-center justify-center overflow-hidden rounded-xl bg-ink text-white ${className}`}>
             {still && !failed && (
                 <img
                     src={still}
