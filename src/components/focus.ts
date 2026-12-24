@@ -1,10 +1,12 @@
 import {flushSync} from 'react-dom'
 
 /**
- * Element IDs in the editor that get the focus after a change.
+ * Element IDs, in the editor unless they say otherwise, that get the focus after a change.
  * Each day, movement and exercise also has an element with its own ID, focused when a neighbour is removed.
  */
 export const focusIds = {
+    /** the button that opens a movement of the plan being followed */
+    row: (movementId: string) => `${movementId}-row`,
     addDay: 'add-day',
     dayName: (dayId: string) => `${dayId}-name`,
     addMovement: (dayId: string) => `${dayId}-add`,

@@ -5,7 +5,7 @@ import {prefersReducedMotion} from './reduced_motion.ts'
  * Makes a change that the browser animates, if it can and may. How is in index.scss, for each `kind`.
  * `from` is the picture that grows into the one with the class "opened-picture".
  */
-export function withTransition(kind: 'day' | 'open', change: () => void, from?: HTMLElement | null) {
+export function withTransition(kind: 'day' | 'day-back' | 'open', change: () => void, from?: HTMLElement | null) {
     if (!document.startViewTransition || prefersReducedMotion()) return change()
 
     const {dataset} = document.documentElement

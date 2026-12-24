@@ -6,6 +6,7 @@ import {ServiceError} from '../firebase/errors'
 import {FRESH_MS} from '../lib/kept_plans'
 import {loadLibrary} from '../lib/library'
 import {starter} from '../starter'
+import {field, planName} from '../test/editor'
 import {memoryStore, resetSession, retry, setSession, signIn, signInGives} from '../test/session'
 import type {Plan} from '../types/plan'
 
@@ -150,7 +151,7 @@ describe('My plans', () => {
         expect(await screen.findByText('No plans yet')).toBeTruthy()
 
         await userEvent.click(button('New plan'))
-        expect(await screen.findByRole('textbox', {name: 'Plan name'})).toBeTruthy()
+        expect(await planName()).toBeTruthy()
         expect(store.save).not.toHaveBeenCalled()
     })
 
@@ -197,7 +198,7 @@ describe('My plans', () => {
         expect(screen.getByRole('alert').textContent).toMatch(UNREACHABLE)
 
         await userEvent.click(button('Copy the starter plan'))
-        expect(await screen.findByRole('textbox', {name: 'Plan name'})).toBeTruthy()
+        expect(await planName()).toBeTruthy()
         expect(store.save).toHaveBeenCalledTimes(2)
         const [id] = store.saved.keys()
         expect(store.save.mock.calls.map((call) => call[0])).toEqual([id, id])
@@ -218,7 +219,7 @@ describe('My plans', () => {
         setSession('signedIn', bobs, 'bob')
         expect(screen.queryByRole('alert')).toBeNull() // that was about Alice's copy
         await userEvent.click(button('Copy the starter plan'))
-        await screen.findByRole('textbox', {name: 'Plan name'})
+        await planName()
         expect(bobs.save).toHaveBeenCalledTimes(1)
         expect(bobs.save.mock.calls[0][0]).not.toBe(alices.save.mock.calls[0][0])
     })
@@ -292,7 +293,7 @@ describe('plans kept on this device', () => {
         await visit('#/plan/a')
         store.saved.set('a', plan('a', 'Changed'))
         await visit('#/edit/a')
-        expect(screen.getByRole<HTMLInputElement>('textbox', {name: 'Plan name'}).value).toBe('Changed')
+        expect(field('Plan name').value).toBe('Changed')
     })
 
     test.each(['loading', 'unavailable'] as const)('open while the service is %s, but cannot be changed', async (status) => {
@@ -362,7 +363,7 @@ describe('Duplicate', () => {
         expect((await screen.findByRole('alert')).textContent).toMatch(UNREACHABLE)
         await userEvent.click(button('Duplicate Week 1'))
 
-        expect((await screen.findByRole<HTMLInputElement>('textbox', {name: 'Plan name'})).value).toBe('Week 2')
+        expect((await planName()).value).toBe('Week 2')
         const [first, second] = store.save.mock.calls
         expect(second[0]).toBe(first[0]) // the retry cannot make a second copy
         expect(second[0]).not.toBe('a')

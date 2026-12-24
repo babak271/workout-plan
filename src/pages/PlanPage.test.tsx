@@ -330,6 +330,87 @@ describe('an open exercise on a phone', () => {
     })
 })
 
+describe('going through the exercises on a phone', () => {
+    const three = plan(day('Day1', ...['Squat', 'Fly', 'Dip'].map((name, i) => [exercise({id: `e${i}`, name})])))
+    const button = (name: string) => screen.getByRole<HTMLButtonElement>('button', {name})
+    const click = (name: string) => userEvent.click(button(name))
+
+    test('Next and Previous show the neighbours, and stop at the ends', async () => {
+        render(<PlanView content={three}/>)
+        await click('Squat')
+        expect(button('Previous').disabled).toBe(true)
+        await click('Next')
+        expect(screen.getByRole('dialog', {name: 'Fly'})).toBeTruthy()
+        expect(screen.getByRole('status').textContent).toBe('Fly, 2 of 3')
+        await click('Next')
+        expect(button('Next').disabled).toBe(true)
+        expect(document.activeElement).toBe(button('Close'))
+        await click('Previous')
+        expect(screen.getByRole('dialog', {name: 'Fly'})).toBeTruthy()
+    })
+
+    test('one Back returns to the list, at the exercise last seen', async () => {
+        history.replaceState(null, '', '#/plan/a')
+        render(<PlanView content={three}/>)
+        await click('Squat')
+        await click('Next')
+        history.back()
+        await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+        expect(location.hash).toBe('#/plan/a')
+        expect(document.activeElement).toBe(button('Fly'))
+    })
+
+    test('the screen stays on while one is open', async () => {
+        const release = vi.fn(async () => {})
+        const request = vi.fn(async () => ({release}))
+        vi.stubGlobal('navigator', Object.create(navigator, {wakeLock: {value: {request}}}))
+        render(<PlanView content={three}/>)
+        expect(request).not.toHaveBeenCalled()
+        await click('Squat')
+        await click('Next')
+        expect(request).toHaveBeenCalledTimes(1)
+        document.dispatchEvent(new Event('visibilitychange')) // back from another app
+        expect(request).toHaveBeenCalledTimes(2)
+        await click('Close')
+        await waitFor(() => expect(release).toHaveBeenCalled())
+    })
+})
+
+describe('swiping between days on a phone', () => {
+    const swipe = (from: [number, number], to: [number, number]) => {
+        const target = screen.getByText(/^About/)
+        const touch = ([clientX, clientY]: [number, number]) => ({identifier: 0, target, clientX, clientY})
+        fireEvent.touchStart(target, {touches: [touch(from)], changedTouches: [touch(from)]})
+        fireEvent.touchEnd(target, {touches: [], changedTouches: [touch(to)]})
+    }
+
+    test('left is the next day and right the one before, up to the ends', () => {
+        render(<PlanView content={plan(day('Day1'), day('Day2'))}/>)
+        const shown = [[300, 100], [300, 100], [100, 300], [100, 300]].map(([from, to]) => {
+            swipe([from, 300], [to, 310])
+            return heading()
+        })
+        expect(shown).toEqual(['Day2', 'Day2', 'Day1', 'Day1'])
+    })
+
+    test('is the other way round in Persian, like the numbers', () => {
+        render(<PlanView content={plan(day('روز اول'), day('روز دوم'))}/>)
+        swipe([100, 300], [300, 300])
+        expect(heading()).toBe('روز دوم')
+    })
+
+    test.each<[string, [number, number], [number, number]]>([
+        ['scrolling', [300, 500], [220, 200]],
+        ['a small movement', [300, 300], [260, 300]],
+        ['the phone\'s own gesture from the side', [5, 300], [300, 300]],
+    ])('%s changes nothing', (_, from, to) => {
+        render(<PlanView content={plan(day('Day1'), day('Day2'), day('Day3'))}/>)
+        fireEvent.click(screen.getByRole('button', {name: 'Day2'}))
+        swipe(from, to)
+        expect(heading()).toBe('Day2')
+    })
+})
+
 describe('on wider screens', () => {
     const screenOf = (width: number) => vi.stubGlobal('matchMedia', (query: string) => ({
         matches: width >= Number(/min-width: (\d+)px/.exec(query)?.[1] ?? Infinity),

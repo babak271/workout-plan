@@ -28,7 +28,7 @@ export default function MovementDetails({movement}: { movement: Movement }) {
     return (
         <>
             {exercises.some(hasPicture) && (
-                <div dir={textDir(name)} className="page-bg grid grid-cols-2 items-end gap-x-4 gap-y-5 border-b-2 border-ink px-5 pt-2 pb-5">
+                <div dir={textDir(name)} className="page-bg grid grid-cols-2 items-end gap-x-4 gap-y-5 border-b-2 border-ink px-5 pt-5 pb-5 md:pt-2">
                     {exercises.map((exercise, i) => hasPicture(exercise) && (
                         <div key={exercise.id} className="flex flex-col items-center gap-3">
                             <ComboPicture exercise={exercise} opened={exercise === drawn}/>
@@ -58,7 +58,7 @@ export default function MovementDetails({movement}: { movement: Movement }) {
 function Picture({libraryId}: { libraryId: string | null }) {
     const entry = useLibraryExercise(libraryId)
     return entry && (
-        <div className="page-bg border-b-2 border-ink px-5 pt-2 pb-5">
+        <div className="page-bg border-b-2 border-ink px-5 pt-5 pb-5 md:pt-2">
             <Drawing entry={entry} moving className="opened-picture mx-auto h-[40dvh] min-h-60 w-full md:h-[46dvh]"/>
         </div>
     )
