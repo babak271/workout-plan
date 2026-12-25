@@ -1,0 +1,19 @@
+# When a CVE is published for a package we use, Dependabot opens a pull request with
+# the fix. The usual checks run on it. This also needs "Dependabot security updates"
+# to be on in the repository settings, under Advanced Security.
+version: 2
+updates:
+  - package-ecosystem: "npm"
+    directory: "/"
+    # required by GitHub, but only used for ordinary updates, which are off below
+    schedule:
+      interval: "weekly"
+    # no pull requests for updates that fix no CVE; security fixes ignore this limit
+    open-pull-requests-limit: 0
+    groups:
+      # small fixes together in one pull request; major versions get their own,
+      # because they can break the build
+      security-fixes:
+        applies-to: "security-updates"
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
