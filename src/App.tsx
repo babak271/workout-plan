@@ -43,7 +43,7 @@ function Page({route, onShowHome}: { route: Route, onShowHome: (planId: string) 
             return <MyPlansPage/>
         // a key per plan, so that nothing of one plan is left on the page of the next
         case 'plan':
-            return route.id === 'starter' ? <PlanView content={starter} showName/> : <PlanPage key={route.id} id={route.id}/>
+            return route.id === 'starter' ? <PlanView content={starter} place="starter" showName/> : <PlanPage key={route.id} id={route.id}/>
         case 'edit':
             return <EditorPage key={route.id} id={route.id}/>
         case 'share':

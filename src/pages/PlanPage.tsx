@@ -14,6 +14,7 @@ import {useSession} from '../firebase/session.tsx'
 import {usePlan} from '../firebase/usePlan.ts'
 import {dayColor} from '../lib/colors.ts'
 import {keepDrawings} from '../lib/keep_drawings.ts'
+import {lastDayId, rememberDay} from '../lib/last_day.ts'
 import {lastPlanId} from '../lib/last_plan.ts'
 import {textDir} from '../lib/text_dir.ts'
 import {withTransition} from '../lib/transition.ts'
@@ -64,7 +65,7 @@ export function HomePage({onShow}: { onShow: (planId: string) => void }) {
                 : signIn || (load.state === 'failed' && (
                     <ErrorWithRetry message={errorMessage(load.error)} onRetry={load.retry}/>
                 ))}
-            <PlanView content={starter} showName/>
+            <PlanView content={starter} place="starter" showName/>
             {lastId === null && signIn}
         </>
     )
@@ -76,7 +77,7 @@ function SavedPlan({plan}: { plan: Plan }) {
     useEffect(() => { void keepDrawings(plan) }, [plan])
     return (
         <>
-            <PlanView content={plan} showName action={<Button disabled={status !== 'signedIn'} onClick={() => setSharing(true)}>Share</Button>}/>
+            <PlanView content={plan} place={plan.id} showName action={<Button disabled={status !== 'signedIn'} onClick={() => setSharing(true)}>Share</Button>}/>
             {sharing && <ShareDialog planId={plan.id} onClose={() => setSharing(false)}/>}
         </>
     )
@@ -84,6 +85,8 @@ function SavedPlan({plan}: { plan: Plan }) {
 
 interface PlanViewProps {
     content: PlanContent
+    /** where its day is remembered, see lib/last_day.ts; without one it is not */
+    place?: string
     /** for a page that does not name the plan itself */
     showName?: boolean
     /** a button for the whole plan */
@@ -93,17 +96,31 @@ interface PlanViewProps {
 }
 
 /** A plan to follow, one day at a time */
-export function PlanView({content, showName = false, action, dayHeading: Heading = 'h1'}: PlanViewProps) {
+export function PlanView({content, place, showName = false, action, dayHeading: Heading = 'h1'}: PlanViewProps) {
     const {days} = content
     const layout = useLayout()
-    const [dayId, setDayId] = useState<string>()
-    const {openId, open, close} = useOpenMovement(layout === 'phone')
+    const [dayId, setDayId] = useState(() => place === undefined ? null : lastDayId(place))
     // the first day, also when the chosen one is gone
     const index = Math.max(0, days.findIndex(({id}) => id === dayId))
     const day: Day | undefined = days[index]
     usePageColor(day && dayColor(index))
 
+    const movements = day?.movements.filter(({exercises}) => exercises.length > 0) ?? []
+    const {openId, open, close} = useOpenMovement(
+        layout === 'phone',
+        // not from an earlier workout, for which the day is no longer remembered
+        (id) => dayId !== null && movements.some((movement) => movement.id === id),
+    )
+    const opened = movements.find(({id}) => id === openId)
+    useWakeLock(layout === 'phone' && opened !== undefined)
+
+    const remember = (id: string) => { if (place !== undefined) rememberDay(place, id) }
+    const openMovement = (id: string) => {
+        if (day) remember(day.id)
+        open(id)
+    }
     const selectDay = (id: string, transition: 'day' | 'day-back' = 'day') => {
+        remember(id)
         if (id === day?.id) return
         withTransition(transition, () => {
             close()
@@ -117,10 +134,6 @@ export function PlanView({content, showName = false, action, dayHeading: Heading
         const target = days[index + (next ? 1 : -1)]
         if (target) selectDay(target.id, to === 'left' ? 'day' : 'day-back')
     })
-
-    const movements = day?.movements.filter(({exercises}) => exercises.length > 0) ?? []
-    const opened = movements.find(({id}) => id === openId)
-    useWakeLock(layout === 'phone' && opened !== undefined)
 
     if (!day) {
         return (
@@ -151,7 +164,7 @@ export function PlanView({content, showName = false, action, dayHeading: Heading
                 {/* at least as high as this on a phone, so that a short day can be swiped too */}
                 <div className="max-md:min-h-[45dvh]" {...(layout === 'phone' ? swipe : {})}>
                     <p dir="auto" className="px-5 pt-1 pb-3 text-[0.9375rem] break-words empty:pb-2 md:pb-4">{day.info}</p>
-                    <MovementList movements={movements} selectedId={sideBySide ? beside.id : undefined} onOpen={(id, picture) => sideBySide ? open(id) : withTransition('open', () => open(id), picture)}/>
+                    <MovementList movements={movements} selectedId={sideBySide ? beside.id : undefined} onOpen={(id, picture) => sideBySide ? openMovement(id) : withTransition('open', () => openMovement(id), picture)}/>
                 </div>
             </div>
             {sideBySide ? (
@@ -167,7 +180,7 @@ export function PlanView({content, showName = false, action, dayHeading: Heading
                     page
                     title={movementName(opened)}
                     onClose={close}
-                    steps={{index: movements.indexOf(opened), count: movements.length, onGo: (to) => open(movements[to].id)}}
+                    steps={{index: movements.indexOf(opened), count: movements.length, onGo: (to) => openMovement(movements[to].id)}}
                     returnFocus={() => document.getElementById(focusIds.row(opened.id))}
                 >
                     <MovementDetails movement={opened}/>
@@ -186,7 +199,7 @@ const titleSize = (name: string) =>
         : name.length <= 16 ? 'text-[2.5rem] lg:text-[3.25rem]' : 'text-[1.75rem] lg:text-[2.25rem]'
 
 /** What is above the day: the plan's name, its days and something to do with it */
-function PlanLine({content: {name, days}, showName, action}: PlanViewProps) {
+function PlanLine({content: {name, days}, showName, action}: Pick<PlanViewProps, 'content' | 'showName' | 'action'>) {
     const count = days.length
     return (
         <div dir={textDir(name)} className="flex flex-wrap items-center justify-between gap-3 text-[0.9375rem]">
