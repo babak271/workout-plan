@@ -48,6 +48,6 @@
     "vite": "^6.3.3",
     "vite-plugin-pwa": "^2.0.0",
     "vite-plugin-svgr": "^4.3.0",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.11"
   }
 }
