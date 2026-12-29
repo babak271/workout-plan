@@ -5,5 +5,8 @@ import {afterEach} from 'vitest'
 const {jsdom} = globalThis as unknown as { jsdom: { window: Window } }
 Object.defineProperty(globalThis, 'localStorage', {value: jsdom.window.localStorage, configurable: true})
 
+// The tests are on a phone unless they stub matchMedia. The one of jsdom answers for a screen 1024 pixels wide
+Object.defineProperty(globalThis, 'matchMedia', {value: undefined, configurable: true, writable: true})
+
 // Testing Library only does this by itself when Vitest globals are on
 afterEach(cleanup)
